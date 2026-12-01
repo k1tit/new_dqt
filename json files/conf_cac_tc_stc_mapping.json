@@ -1074,6 +1074,11 @@
       "customer_activity_cluster_code": "Z",
       "trade_channel_code": "ZZ",
       "sub_trade_channel_code": "ZZZ"
+    },
+    {
+      "customer_activity_cluster_code": "H",
+      "trade_channel_code": "ZZZ",
+      "sub_trade_channel_code": "ZZZ"
     }
   ]
 }

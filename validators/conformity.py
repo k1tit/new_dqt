@@ -416,11 +416,16 @@ class ConformityValidator(BaseValidator):
             upper = text.str.upper()
             has_digit = text.str.contains(r'\d', na=False)
             exempt = upper.str.contains('PRAHA', na=False) | upper.str.contains('BRATISLAVA', na=False)
+            try:
+                from utils.rule_exceptions import value_exception_mask
+                exempt = exempt | value_exception_mask(df[column_name], 'RCCONF_22.4')
+            except Exception as exc:
+                print(f'      [WARN] RCCONF_22.4 exceptions: {exc}')
             error_mask = filled & has_digit & ~exempt
             error_count = int(error_mask.sum())
             if error_count == 0:
                 return (total_rows, 0, None)
-            error_df = self._prepare_error_dataframe(df, error_mask, 'CONFORMITY', f'City name in {column_name} must not contain numeric characters (except PRAHA/BRATISLAVA).')
+            error_df = self._prepare_error_dataframe(df, error_mask, 'CONFORMITY', f'City name in {column_name} must not contain numeric characters (except PRAHA/BRATISLAVA and conf_rule_exceptions).')
             return (total_rows, error_count, error_df)
         if effective_rule_code == 'RCCONF_21.1':
             current_dir = os.path.dirname(os.path.abspath(__file__))

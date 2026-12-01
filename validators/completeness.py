@@ -100,6 +100,11 @@ class CompletenessValidator(BaseValidator):
             err_desc = f'Account group 9038: {column_name} must be empty (NULL); filled reconciliation account is not allowed'
         else:
             error_mask = empty_mask
+        try:
+            from utils.rule_exceptions import clear_errors_for_exceptions
+            error_mask = clear_errors_for_exceptions(df, rule_code, error_mask)
+        except Exception as exc:
+            print(f'      [WARN] {rule_code} exceptions: {exc}')
         error_count = int(error_mask.sum())
         total_rows = len(df)
         error_df = self._prepare_error_dataframe(df, error_mask, err_type, err_desc)

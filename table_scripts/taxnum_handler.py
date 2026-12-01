@@ -398,7 +398,7 @@ class TaxNumHandler:
             error_df = pd.DataFrame()
             format_rules = {'RCCONF_50.1', 'RCCONF_52.1', 'RCCONF_54.1', 'RCCONF_63.1'}
             if rule_code in format_rules:
-                error_count, error_df, _evaluated = self._validate_taxnum_format(real_column)
+                error_count, error_df, _evaluated = self._validate_taxnum_format(real_column, rule_code=rule_code)
                 print(f'      [{rule_code}] «Всего записей» (срез TAXNUM{self.taxnum_type}): {total:,}')
             elif rule_code == 'RCCONF_63.7':
                 error_count, error_df = self._validate_taxnum_uniqueness(real_column)
@@ -483,7 +483,7 @@ class TaxNumHandler:
             s = s[:-2]
         return s
 
-    def _validate_taxnum_format(self, column_name: str) -> Tuple[int, pd.DataFrame, int]:
+    def _validate_taxnum_format(self, column_name: str, rule_code: str = '') -> Tuple[int, pd.DataFrame, int]:
         value_label, ser = self._coalesce_tax_number_series()
         if not value_label or ser.empty:
             print(f'      [WARN] RCCONF_63.1: нет Tax_Number / Tax_Number_Long в {self.table_name}')
@@ -502,6 +502,12 @@ class TaxNumHandler:
         length_ok = ser.str.len().isin(allowed_lengths)
         ok_mask = non_empty & digits_only & length_ok
         error_mask = non_empty & ~ok_mask
+        try:
+            from utils.rule_exceptions import clear_errors_for_exceptions
+            error_mask = clear_errors_for_exceptions(self.df, rule_code or 'RCCONF_50.1', error_mask)
+            ok_mask = non_empty & ~error_mask
+        except Exception as exc:
+            print(f'      [WARN] taxnum exceptions: {exc}')
         error_count = int(error_mask.sum())
         ok_count = int(ok_mask.sum())
         error_df = pd.DataFrame()
