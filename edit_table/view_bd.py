@@ -39,7 +39,8 @@ def list_tables(conn) -> list[str]:
     return df['name'].tolist() if not df.empty else []
 
 def table_row_count(conn, table_name: str) -> int:
-    q = f'SELECT COUNT(*) AS c FROM "{table_name.replace(chr(34), '')}"'
+    safe_name = str(table_name).replace('"', '')
+    q = f'SELECT COUNT(*) AS c FROM "{safe_name}"'
     return int(pd.read_sql_query(q, conn)['c'].iloc[0])
 
 def show_table_info(conn, table_name: str) -> None:
