@@ -1977,17 +1977,10 @@ if __name__ == '__main__':
                 print('\nAUSP не загружена — проверьте структуру папок и файлы.')
         elif choice == '3':
             print('\nРежим: загрузка всех таблиц из db/ (подпапки + Excel в корне db/).')
-            print('AUSP_EQUIPMENT — обычная таблица; customer AUSP — папки ATINN (или пропустите AUSP).')
-            skip_ausp = input('Не трогать customer AUSP? (y/n) [n]: ').strip().lower() == 'y'
+            print('AUSP и AUSP_EQUIPMENT грузятся вместе с остальными таблицами.')
             m = input('Метод: 1=быстрый, 2=ультра-быстрый [1]: ').strip() or '1'
             skip_dedup = input('Пропустить финальную дедупликацию по таблице (ускоряет загрузку)? (y/n) [n]: ').strip().lower() == 'y'
-            only = None
-            if skip_ausp:
-                only = [
-                    t for t in get_table_folders()
-                    if str(t).strip().upper() != AUSP_TABLE_NAME
-                ]
-            result = load_all_tables_from_db_folders(method='ultra_fast' if m == '2' else 'fast', skip_final_dedup=skip_dedup, only_tables=only)
+            result = load_all_tables_from_db_folders(method='ultra_fast' if m == '2' else 'fast', skip_final_dedup=skip_dedup)
             if result:
                 print(f'\nОперация завершена. Загружено таблиц: {len(result)}')
                 _verify_sqlite_table(_resolve_db_path(), AUSP_EQUIPMENT_TABLE_NAME)
