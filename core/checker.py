@@ -181,6 +181,8 @@ class FastDataQualityChecker:
         'RCCONF_39.3', 'RCCONF_39.3.2', 'RCCONF_39.5', 'RCCONF_39.5.2',
     })
     ADR2_RCCOMP_375_1_RULES = frozenset({'RCCOMP_375.1'})
+    # Пустой PERSNUMBER: без центрального блока S и только клиенты с KNVV 01/01, без 04/02.
+    ADR2_PHONE_EMPTY_PERS_RULES = frozenset({'RCCOMP_375.1', 'RCCONF_39.3', 'RCCONF_39.5'})
     ADR2_KNVV_EXPORT_ENRICH_RULES = frozenset({
         'RCCONF_39.3', 'RCCONF_39.3.2', 'RCCONF_39.5', 'RCCONF_39.5.2', 'RCCOMP_375.1.2',
     })
@@ -1886,11 +1888,20 @@ class FastDataQualityChecker:
                     self._log_skipped_rule(rule, table_name, 'Нет строк ADR2 после фильтра по KNA1.AUFSD', timestamp)
                     return (0, 0)
             elif str(rule_code or '').strip().upper() in self.ADR2_RCCOMP_375_1_RULES:
-                # RCCOMP_375.1: только central KNA1.AUFSD (без KNA1 Group=9038 и без KNVV 01-01)
+                # RCCOMP_375.1: central KNA1.AUFSD, включая блок S
                 df_to_validate = self._filter_adr2_rccomp_375_1_scope_by_kna1_aufsd(df_to_validate, rule_code, table_name)
                 df = df_to_validate
                 if df_to_validate.empty:
                     self._log_skipped_rule(rule, table_name, 'Нет строк ADR2 после фильтра по central KNA1.AUFSD (non-blocked)', timestamp)
+                    return (0, 0)
+            if str(rule_code or '').strip().upper() in self.ADR2_PHONE_EMPTY_PERS_RULES and not df_to_validate.empty:
+                df_to_validate, knvv_skip = self._filter_phone_knvv_main_sales(df_to_validate, rule_code)
+                df = df_to_validate
+                if knvv_skip:
+                    self._log_skipped_rule(rule, table_name, knvv_skip, timestamp)
+                    return (0, 0)
+                if df_to_validate.empty:
+                    self._log_skipped_rule(rule, table_name, f'{rule_code}: нет клиентов KNVV VTWEG/SPART 01/01 без 04/02', timestamp)
                     return (0, 0)
             before_dedup = len(df_to_validate)
             df_to_validate = self._dedupe_adr2_by_partner(df_to_validate, log_prefix=f'      [{rule_code}] ')
@@ -3583,6 +3594,45 @@ class FastDataQualityChecker:
         print(
             f"      [FILTER] {rule_code}: KNVV {vtweg_col}/{spart_col} 01/01, без 04/01 и 04/02 "
             f"-> {int(keep.sum()):,}/{len(df):,} (клиентов 01/01: {len(keys_0101):,}, исключено 04/xx: {len(keys_out):,})"
+        )
+        return df.loc[keep].copy(), None
+
+    def _filter_phone_knvv_main_sales(self, df, rule_code):
+        """Телефоны с пустым PERSNUMBER: только клиент с KNVV 01/01 и без расширения 04/02."""
+        if df is None or df.empty:
+            return df, None
+        partner_col = next((c for c in df.columns if str(c).strip().upper() == 'PARTNER'), None)
+        if not partner_col:
+            return df.iloc[0:0].copy(), f'{rule_code}: PARTNER не получен (ADR2→BUT020)'
+        knvv_df = self._get_table_for_rules('KNVV')
+        if knvv_df is None or knvv_df.empty:
+            try:
+                self.memory_manager.load_selected_tables_to_ram(['KNVV'], add_reference_tables=False)
+                knvv_df = self._get_table_for_rules('KNVV')
+            except Exception as e:
+                return df.iloc[0:0].copy(), f'{rule_code}: KNVV не загружена ({e})'
+        if knvv_df is None or knvv_df.empty:
+            return df.iloc[0:0].copy(), f'{rule_code}: KNVV пуста — VTWEG/SPART не определены'
+        vtweg_col = self._resolve_column_for_rule(knvv_df, 'VTWEG', 'KNVV')
+        spart_col = self._resolve_column_for_rule(knvv_df, 'SPART', 'KNVV')
+        if not vtweg_col or vtweg_col not in knvv_df.columns:
+            vtweg_col = next((c for c in knvv_df.columns if str(c).strip().upper() in ('VTWEG', 'DCHL')), None)
+        if not spart_col or spart_col not in knvv_df.columns:
+            spart_col = next((c for c in knvv_df.columns if str(c).strip().upper() in ('SPART', 'DV')), None)
+        kunnr_col = self._pick_best_kunnr_column(knvv_df, 'KNVV')
+        if not vtweg_col or not spart_col or not kunnr_col:
+            return df.iloc[0:0].copy(), f'{rule_code}: в KNVV нет KUNNR/VTWEG/SPART'
+        vt = self._norm_knvv_so_code_series(knvv_df[vtweg_col])
+        sp = self._norm_knvv_so_code_series(knvv_df[spart_col])
+        cust = knvv_df[kunnr_col].apply(self._norm_customer_partner_key)
+        known = cust.ne('')
+        keys_0101 = set(cust[known & (vt == '01') & (sp == '01')])
+        keys_0402 = set(cust[known & (vt == '04') & (sp == '02')])
+        row_key = df[partner_col].apply(self._norm_customer_partner_key)
+        keep = row_key.isin(keys_0101) & ~row_key.isin(keys_0402)
+        print(
+            f"      [FILTER] {rule_code}: KNVV {vtweg_col}/{spart_col} только 01/01, без 04/02 "
+            f"-> {int(keep.sum()):,}/{len(df):,} (клиентов 01/01: {len(keys_0101):,}, 04/02: {len(keys_0402):,})"
         )
         return df.loc[keep].copy(), None
 
@@ -7839,7 +7889,7 @@ class FastDataQualityChecker:
             return None
 
     def _filter_adr2_non_blocked_customers(self, df, rule_code, table_name=None):
-        """ADR2 mobile/contact rules: exclude KNA1 central order block E,G,SP,R,U."""
+        """ADR2 mobile/contact rules: exclude KNA1 central order block E,G,SP,R,U; для 375.1 / 39.3 / 39.5 ещё и S."""
         return self._filter_adr2_rccomp_375_1_scope_by_kna1_aufsd(df, rule_code, table_name)
 
     def _dedupe_adr2_by_partner(self, df, partner_col=None, log_prefix=''):
@@ -7866,7 +7916,7 @@ class FastDataQualityChecker:
         return out
 
     def _filter_adr2_rccomp_375_1_scope_by_kna1_aufsd(self, df, rule_code, table_name=None):
-        """RCCOMP_375.1 / mobile ADR2: central KNA1.AUFSD only (no KNA1 Group=9038, no KNVV 01-01)."""
+        """ADR2: central KNA1.AUFSD. Блок S снимается только для RCCOMP_375.1, RCCONF_39.3, RCCONF_39.5."""
         if table_name and str(table_name).strip().upper() != 'ADR2':
             return df
         try:
@@ -7922,6 +7972,8 @@ class FastDataQualityChecker:
             kna1_join = kna1_join.drop_duplicates(subset=['_partner_key'], keep='first')
             df = df.merge(kna1_join[['_partner_key', aufsd_col]].rename(columns={aufsd_col: 'AUFSD'}), on='_partner_key', how='left').drop(columns=['_partner_key'], errors='ignore')
             blocked_codes = {'E', 'G', 'SP', 'R', 'U'}
+            if str(rule_code or '').strip().upper() in self.ADR2_PHONE_EMPTY_PERS_RULES:
+                blocked_codes.add('S')
             aufsd_raw = df['AUFSD']
             aufsd_raw = aufsd_raw.where(aufsd_raw.notna(), '')
             aufsd_norm = aufsd_raw.astype(str).str.strip().str.upper()
