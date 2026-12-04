@@ -444,7 +444,7 @@ class MemoryManager:
                     match = next((x for x in all_in_db if str(x).strip().upper() == 'ADRC'), None)
                     if match:
                         to_load.add(match)
-            for ref in ('BUT020',):
+            for ref in ('BUT020', 'KNVV'):
                 match = self._find_table_in_db(ref, all_in_db)
                 if match:
                     to_load.add(match)

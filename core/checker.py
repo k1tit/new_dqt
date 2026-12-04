@@ -1881,6 +1881,8 @@ class FastDataQualityChecker:
                 self._log_skipped_rule(rule, table_name, 'Нет данных, соответствующих условиям правила', timestamp)
                 return (0, 0)
         if str(table_name or '').strip().upper() == 'ADR2':
+            if str(rule_code or '').strip().upper() in self.ADR2_PHONE_EMPTY_PERS_RULES:
+                self._ensure_tables_for_rule(['BUT020', 'KNA1', 'KNVV'], rule_code)
             if str(rule_code or '').strip().upper() in self.ADR2_NON_BLOCKED_MOBILE_RULES:
                 df_to_validate = self._filter_adr2_non_blocked_customers(df_to_validate, rule_code, table_name)
                 df = df_to_validate
@@ -3601,16 +3603,11 @@ class FastDataQualityChecker:
         """Телефоны с пустым PERSNUMBER: только клиент с KNVV 01/01 и без расширения 04/02."""
         if df is None or df.empty:
             return df, None
+        df = self._ensure_adr2_partner(df, rule_code)
         partner_col = next((c for c in df.columns if str(c).strip().upper() == 'PARTNER'), None)
-        if not partner_col:
+        if not partner_col or self._non_empty_key_count(df[partner_col]) == 0:
             return df.iloc[0:0].copy(), f'{rule_code}: PARTNER не получен (ADR2→BUT020)'
-        knvv_df = self._get_table_for_rules('KNVV')
-        if knvv_df is None or knvv_df.empty:
-            try:
-                self.memory_manager.load_selected_tables_to_ram(['KNVV'], add_reference_tables=False)
-                knvv_df = self._get_table_for_rules('KNVV')
-            except Exception as e:
-                return df.iloc[0:0].copy(), f'{rule_code}: KNVV не загружена ({e})'
+        knvv_df = self._load_knvv_for_rules_join()
         if knvv_df is None or knvv_df.empty:
             return df.iloc[0:0].copy(), f'{rule_code}: KNVV пуста — VTWEG/SPART не определены'
         vtweg_col = self._resolve_column_for_rule(knvv_df, 'VTWEG', 'KNVV')
@@ -4218,6 +4215,10 @@ class FastDataQualityChecker:
             out.append('KNA1')
         if any((str(t).strip().upper().replace('/', '').replace('_', '') == 'LOTGCADR' for t in out)) and 'BUT020' not in out:
             out.append('BUT020')
+        if any(str(t).strip().upper() in ('ADRC', 'ADR2', 'ADR6') for t in out):
+            for extra in ('BUT020', 'KNVV'):
+                if extra not in [str(x).strip().upper() for x in out]:
+                    out.append(extra)
         if 'KNA1' in out and 'ZW2_CMDEMAND' not in out:
             out.append('ZW2_CMDEMAND')
         seen = set()
@@ -7700,6 +7701,58 @@ class FastDataQualityChecker:
             print(f'{log_prefix}[WARN] BUT020 attach failed: {e}')
             return df
 
+    def _ensure_tables_for_rule(self, table_names, rule_code=''):
+        mm = getattr(self, 'memory_manager', None)
+        if mm is None:
+            return
+        ready = []
+        for name in table_names:
+            key = str(name).strip().upper()
+            if not key:
+                continue
+            ok = False
+            if hasattr(mm, 'ensure_table_loaded'):
+                try:
+                    ok = bool(mm.ensure_table_loaded(key, reload_if_empty=True))
+                except TypeError:
+                    ok = bool(mm.ensure_table_loaded(key))
+                except Exception as e:
+                    print(f'      [WARN] {rule_code}: догрузка {key}: {e}')
+            if not ok and hasattr(mm, 'load_selected_tables_to_ram'):
+                try:
+                    mm.load_selected_tables_to_ram([key], add_reference_tables=False)
+                    ok = bool(mm.table_exists(key)) if hasattr(mm, 'table_exists') else True
+                except Exception as e:
+                    print(f'      [WARN] {rule_code}: догрузка {key}: {e}')
+            cache = getattr(self, '_rule_time_column_cache', None)
+            if isinstance(cache, dict):
+                cache.pop(key, None)
+            if key == 'BUT020':
+                self._but020_mapped_df = None
+                self._but020_partner_lookup_cache = {}
+            if ok:
+                ready.append(key)
+        if rule_code:
+            print(f'      [LOAD] {rule_code}: зависимости {", ".join(ready) if ready else "не найдены в БД"}')
+
+    def _ensure_adr2_partner(self, df, rule_code):
+        if df is None or df.empty:
+            return df
+        partner_col = next((c for c in df.columns if str(c).strip().upper() == 'PARTNER'), None)
+        if partner_col and self._non_empty_key_count(df[partner_col]) > 0:
+            if partner_col != 'PARTNER':
+                df = df.rename(columns={partner_col: 'PARTNER'})
+            return df
+        addr_col = self._resolve_addrnumber_column(df, 'ADR2')
+        if not addr_col:
+            return df
+        out = self._attach_partner_from_but020_by_addr(df, addr_col, log_prefix=f'      [{rule_code}]')
+        partner_col = next((c for c in out.columns if str(c).strip().upper() == 'PARTNER'), None)
+        if partner_col and self._non_empty_key_count(out[partner_col]) > 0:
+            return out
+        merged, _col = self._merge_adrc_partner_from_but020(out, 'ADR2', rule_code)
+        return merged
+
     def _load_knvv_for_rules_join(self):
         knvv = self._get_table_for_rules('KNVV')
         if (knvv is None or knvv.empty) and getattr(self, 'db_path', None):
@@ -7932,6 +7985,9 @@ class FastDataQualityChecker:
                 return df
             but020 = self._get_but020_table_for_join()
             if but020 is None or but020.empty:
+                self._ensure_tables_for_rule(['BUT020'], rule_code)
+                but020 = self._get_but020_table_for_join()
+            if but020 is None or but020.empty:
                 print(f'      [WARN] Таблица BUT020 не найдена или пуста для {rule_code}')
                 return df
             addr_but, partner_but = self._resolve_but020_join_columns(but020)
@@ -7948,9 +8004,14 @@ class FastDataQualityChecker:
                 df = df.rename(columns={partner_but: 'PARTNER'})
             partner_col = 'PARTNER'
             if partner_col not in df.columns:
+                df = self._ensure_adr2_partner(df, rule_code)
+            if 'PARTNER' not in df.columns:
                 print(f'      [WARN] PARTNER не добавлен из BUT020 для {rule_code}')
                 return df
             kna1 = self._get_table_for_rules('KNA1')
+            if kna1 is None or kna1.empty:
+                self._ensure_tables_for_rule(['KNA1'], rule_code)
+                kna1 = self._get_table_for_rules('KNA1')
             if kna1 is None or kna1.empty:
                 print(f'      [WARN] Таблица KNA1 не найдена или пуста для {rule_code}')
                 return df
