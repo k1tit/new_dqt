@@ -1,3 +1,5 @@
+"""Запись сводной книги Excel: заголовки, цвета статуса, ширина колонок."""
+
 import os
 import sys
 from datetime import datetime

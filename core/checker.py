@@ -1,3 +1,11 @@
+"""Прогон правил качества и сбор Excel-отчёта.
+
+Порядок: rules.json или material_rules.json, таблицы из SQLite в память,
+фильтр области правила, валидатор, строка в сводке, лист Report.
+Итог на Report: полнота с весом 0,4 и соответствие с весом 0,2.
+Серые правила (GRAY_REPORT_RULES) в этот итог не входят.
+Повтор одной пары «код правила + таблица» в сводку не пишется."""
+
 import os
 import json
 import shutil
@@ -64,6 +72,7 @@ except ImportError as e:
     raise
 
 class FastDataQualityChecker:
+    """Один прогон отчёта: загрузка таблиц, исполнение правил, сводка и лист Report."""
     CHECKER_BUILD_ID = '2026-09-18-rpconf-53-ausp-class'
     EQUIPMENT_COOLER_STATUS_MATRIX_RULES = frozenset({'RCCONF_342.1', 'RCCONF_342.2'})
     EQUIPMENT_DOOR_EQUIVALENT_MATRIX_RULES = frozenset({'RCCONF_278.1'})
@@ -192,6 +201,7 @@ class FastDataQualityChecker:
     GRAY_REPORT_NOTE = 'Временно не входит в итоговый score качества данных. Правило выполняется, строка серая.'
 
     def __init__(self, db_path: str, rules_file: str, output_dir: str='quality_reports', parallel_tables: int=0, use_async_load: bool=False, debug: bool=False, reference_datetime=None, save_all_errors: bool=False, use_parquet_cache: bool=True, rebuild_parquet_cache: bool=False, report_prefix: str='quality_check_report'):
+        """Пути к базе, файлу правил и папке, куда ляжет Excel."""
         self.db_path = db_path
         self.rules_file = rules_file
         self.output_dir = output_dir
@@ -797,6 +807,7 @@ class FastDataQualityChecker:
         return column_name
 
     def load_configuration(self):
+        """Читает файл правил и оставляет только таблицы со списком проверок."""
         try:
             with open(self.rules_file, 'r', encoding='utf-8') as f:
                 rules = json.load(f)
@@ -822,6 +833,7 @@ class FastDataQualityChecker:
             return {}
 
     def run_quality_checks_fast(self, specific_table: str=None, table_list: list=None, only_rule_codes: set | None=None):
+        """Главный вход прогона: загрузка таблиц и проверка правил."""
 
         def _filter_rules(rules, codes):
             if not codes:
@@ -1056,6 +1068,7 @@ class FastDataQualityChecker:
                 do_one((i, pair))
 
     def _process_table_rules(self, table_name, table_rules, available_tables, timestamp):
+        """Одна таблица: есть ли она в памяти, сняты пустые строки, затем каждое её правило."""
         if table_name == 'AUSP' and table_rules and not any(
             str(r.get('table_name_checked') or r.get('table_name') or '').strip().upper() == 'AUSP'
             for r in table_rules
@@ -1406,6 +1419,7 @@ class FastDataQualityChecker:
         return build()
 
     def _process_with_standard_method(self, table_name, df, table_rules, timestamp, ausp_split=None):
+        """Обычный проход правил таблицы через общий валидатор."""
         success_count = 0
         error_count = 0
         suspicious_count = 0
@@ -1499,6 +1513,7 @@ class FastDataQualityChecker:
         return self._process_single_rule(rule, table_name, df, timestamp, save_result=False)
 
     def _process_single_rule(self, rule, table_name, df, timestamp, save_result=True, ausp_split=None):
+        """Одно правило: сужает строки, запускает проверку и записывает результат либо пропуск."""
         import re
         self._last_rule_error = None
         self._last_rule_skip_reason = None
@@ -2795,6 +2810,7 @@ class FastDataQualityChecker:
         return error_df[front + extra_lu + rest2].copy()
 
     def _save_rule_error_with_limit(self, rule_code, table_name, error_df, error_count, is_suspicious, total_rows):
+        """Сохраняет строки с ошибками. Для ADR2 лимит на число строк снят."""
         if error_df is None or error_df.empty:
             return
         try:
@@ -2994,6 +3010,7 @@ class FastDataQualityChecker:
         return False
 
     def _save_rule_result(self, rule_info, total_rows, error_count, execution_time, timestamp, is_suspicious, filtered_adr2_addr_partner_df=None):
+        """Итог одного правила: сколько записей смотрели, сколько ошибок, какой статус."""
         passed_count = total_rows - error_count
         total_records_evaluated = passed_count + error_count
         success_rate = passed_count / total_records_evaluated * 100 if total_records_evaluated > 0 else 0
@@ -4643,6 +4660,7 @@ class FastDataQualityChecker:
         return None
 
     def _append_result(self, result):
+        """Строка в сводку. Повтор той же пары «правило + таблица» не добавляется."""
         code = str(result.get('rule_code') or '').strip().upper()
         table = str(result.get('table_name') or '').strip().upper()
         with self._results_lock:
@@ -7058,6 +7076,7 @@ class FastDataQualityChecker:
         return None
 
     def _apply_conditional_filter(self, df, technical_def, rule_code, table_name=None):
+        """Оставляет строки, которые правило должно смотреть. Для телефона это пустой или заполненный PERSNUMBER."""
         try:
             print(f'      [FILTER] Анализ условий для {rule_code}...')
             if rule_code in ['RCCONF_39.5.2', 'RCCONF_39.3.2']:
@@ -7708,6 +7727,7 @@ class FastDataQualityChecker:
             return df
 
     def _ensure_tables_for_rule(self, table_names, rule_code=''):
+        """Дочитывает из базы таблицы, без которых это правило не посчитать."""
         mm = getattr(self, 'memory_manager', None)
         if mm is None:
             return
@@ -7742,6 +7762,7 @@ class FastDataQualityChecker:
             print(f'      [LOAD] {rule_code}: зависимости {", ".join(ready) if ready else "не найдены в БД"}')
 
     def _ensure_adr2_partner(self, df, rule_code):
+        """Подставляет номер клиента к строке ADR2 через адрес в BUT020."""
         if df is None or df.empty:
             return df
         partner_col = next((c for c in df.columns if str(c).strip().upper() == 'PARTNER'), None)
@@ -7952,6 +7973,7 @@ class FastDataQualityChecker:
         return self._filter_adr2_rccomp_375_1_scope_by_kna1_aufsd(df, rule_code, table_name)
 
     def _dedupe_adr2_by_partner(self, df, partner_col=None, log_prefix=''):
+        """В отчёте по телефону один клиент остаётся одной строкой."""
         if df is None or df.empty:
             return df
         if not partner_col:
@@ -8654,6 +8676,7 @@ class FastDataQualityChecker:
         })
 
     def _log_skipped_rule(self, rule, table_name, reason, timestamp):
+        """Правило не вошло в оценку: в сводке нули и текст, почему оно пропущено."""
         self._last_rule_skip_reason = reason
         self._thread_rule_state.skip_reason = reason
         if not self._should_save_current_rule():
@@ -9306,6 +9329,7 @@ class FastDataQualityChecker:
         return f'Период: {name[:1].upper()}{name[1:]} {year}'
 
     def _create_report_sheet(self, wb, summary_sheet_title: str, summary_last_row: Optional[int], ordered_results, summary_columns=None, data_start: int=7):
+        """Лист Report: итог с весами, сводка по ответственным и десять правил с наибольшим числом ошибок."""
         sheet_name = 'Report'
         if sheet_name in wb.sheetnames:
             del wb[sheet_name]
@@ -9669,6 +9693,7 @@ class FastDataQualityChecker:
         return None
 
     def _drop_duplicate_summary_rule_rows(self, summary_ws, header_row, code_col):
+        """Убирает из сводки вторую строку с тем же кодом правила."""
         code_idx = column_index_from_string(code_col)
         seen = set()
         drop_rows = []
@@ -9689,8 +9714,14 @@ class FastDataQualityChecker:
             print(f'[INFO] Повторные строки правил убраны ({len(dropped_codes)}): {", ".join(dropped_codes)}')
         return dropped_codes
 
-    def _november_report_path(self):
-        filename = 'quality_check_report(НОЯБРЬ).xlsx'
+    def _named_report_path(self, filename=None):
+        filename = str(filename or '').strip().strip('"').strip("'")
+        if not filename:
+            filename = 'quality_check_report(НОЯБРЬ).xlsx'
+        if not filename.lower().endswith('.xlsx'):
+            filename += '.xlsx'
+        if os.path.isfile(filename):
+            return os.path.abspath(filename)
         folders = []
         out = getattr(self, 'output_dir', None)
         if out:
@@ -9712,11 +9743,15 @@ class FastDataQualityChecker:
                 return path
         return None
 
-    def refresh_report_sheet_from_latest(self):
+    def refresh_report_sheet_from_latest(self, filename=None, output_name=None):
+        """Новый Excel из quality_check_report(НОЯБРЬ): без повторных правил, лист Report заново."""
         from openpyxl import load_workbook
-        named = self._november_report_path()
+        named = self._named_report_path(filename)
+        label = str(filename or '').strip().strip('"').strip("'") or 'quality_check_report(НОЯБРЬ).xlsx'
+        if not label.lower().endswith('.xlsx'):
+            label += '.xlsx'
         if not named:
-            print('[INFO] Не найден quality_check_report(НОЯБРЬ).xlsx в папке отчётов, в корне проекта, в Загрузках или на рабочем столе')
+            print(f'[INFO] Не найден {label} в папке отчётов, в корне проекта, в Загрузках или на рабочем столе')
             return None
         candidates = [named]
         print(f'[INFO] Источник: {named}')
@@ -9734,10 +9769,17 @@ class FastDataQualityChecker:
             stamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
             out_dir = getattr(self, 'output_dir', None) or os.path.dirname(path)
             os.makedirs(out_dir, exist_ok=True)
-            new_path = os.path.join(
-                out_dir,
-                f'{self._safe_filename_token(self.report_prefix)}_{stamp}.xlsx',
-            )
+            chosen = str(output_name or '').strip().strip('"').strip("'")
+            if chosen:
+                if not chosen.lower().endswith('.xlsx'):
+                    chosen += '.xlsx'
+                chosen = re.sub(r'[\\/:*?"<>|]+', '_', chosen)
+                new_path = os.path.join(out_dir, chosen)
+            else:
+                new_path = os.path.join(
+                    out_dir,
+                    f'{self._safe_filename_token(self.report_prefix)}_{stamp}.xlsx',
+                )
             shutil.copy2(path, new_path)
             print(f'[INFO] Новый отчёт из {os.path.basename(path)} -> {os.path.basename(new_path)}')
             try:
@@ -9784,6 +9826,7 @@ class FastDataQualityChecker:
         return None
 
     def _create_correct_report(self, report_name: str='quality_check_report', timestamp=None):
+        """Пишет книгу сводки и лист Report после прогона."""
         try:
             if not self.results:
                 print(f'\n[INFO] Нет данных для отчета')

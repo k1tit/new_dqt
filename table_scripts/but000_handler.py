@@ -1,3 +1,5 @@
+"""Отдельный прогонщик для BUT000. На общий отчёт customer не заменяет core/checker.py."""
+
 import os
 import json
 import pandas as pd

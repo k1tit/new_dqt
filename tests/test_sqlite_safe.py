@@ -1,3 +1,5 @@
+"""Проверки выбора файла базы: database.json, DQ_DATABASE, --db и запасной файл."""
+
 from __future__ import annotations
 
 import json

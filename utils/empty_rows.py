@@ -1,3 +1,5 @@
+"""Маска полностью пустых строк. Такие строки снимаются до подсчёта правила."""
+
 from __future__ import annotations
 import pandas as pd
 _EMPTY_CELL_NORMALIZED = frozenset({'', 'none', 'nan', 'null', '<na>'})

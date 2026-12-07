@@ -1,3 +1,5 @@
+"""Проверки границ широты и долготы по России для правил геокоординат."""
+
 import pandas as pd
 
 from utils.ru_geo_bounds import (

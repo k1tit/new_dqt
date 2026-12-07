@@ -1,3 +1,5 @@
+"""Правила ADRC, которым нужен свой проход по адресу, а не общий валидатор колонки."""
+
 import pandas as pd
 import logging
 from typing import Dict, Any

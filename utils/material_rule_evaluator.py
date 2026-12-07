@@ -122,11 +122,11 @@ def find_col(df: pd.DataFrame, names: Sequence[str]) -> Optional[str]:
     if df is None or df.empty:
         return None
     normalized = {
-        str(c).strip().upper().replace(' ', '').replace('_', '').replace('.', ''): c
+        str(c).strip().upper().replace(' ', '').replace('_', '').replace('.', '').replace('/', '').replace('\\', '').replace('-', ''): c
         for c in df.columns
     }
     for name in names:
-        key = str(name).strip().upper().replace(' ', '').replace('_', '').replace('.', '')
+        key = str(name).strip().upper().replace(' ', '').replace('_', '').replace('.', '').replace('/', '').replace('\\', '').replace('-', '')
         if key in normalized:
             return normalized[key]
     return None

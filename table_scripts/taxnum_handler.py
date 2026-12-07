@@ -1,3 +1,5 @@
+"""Правила налогового номера DFKKBPTAXNUM: формат, страна и сверка значений в одной строке."""
+
 import os
 import json
 import pandas as pd

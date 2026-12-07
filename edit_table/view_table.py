@@ -1,3 +1,5 @@
+"""Просмотр одной таблицы SQLite: список колонок и срез строк."""
+
 from __future__ import annotations
 import argparse
 import os

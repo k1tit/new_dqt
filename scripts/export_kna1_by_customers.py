@@ -1,3 +1,5 @@
+"""Выгрузка строк KNA1 по списку номеров клиентов."""
+
 import argparse
 import os
 import re

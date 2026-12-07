@@ -1,3 +1,5 @@
+"""Проверка длины и регистра строки."""
+
 import pandas as pd
 from .base_validator import BaseValidator
 

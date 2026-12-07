@@ -1,3 +1,5 @@
+"""Валидаторы типов проверки: полнота, соответствие, текст, даты, связи колонок."""
+
 from .completeness import CompletenessValidator
 from .conformity import ConformityValidator
 from .cross_column import CrossColumnEqualityValidator

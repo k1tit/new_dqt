@@ -1,3 +1,7 @@
+"""Кэш таблиц в памяти.
+Сначала parquet, если его нет — чтение SQLite. Вместе с выбранной таблицей
+подтягиваются справочники и связанные таблицы (для ADR2 это BUT020, KNA1, KNVV)."""
+
 import gc
 import os
 import json
@@ -24,6 +28,7 @@ def _term(symbol_name: str) -> str:
     return TERMINAL_SYMBOLS_LOCAL.get(symbol_name, '')
 
 class MemoryManager:
+    """Держит таблицы в RAM и дочитывает из SQLite или parquet то, чего в кэше нет."""
     # Клиентские срезы AUSP по ATINN. Материал и cooler — отдельные таблицы, сюда не смешиваются.
     AUSP_DERIVED_NAMES = ('AUSP_143', 'AUSP_604', 'AUSP_148', 'AUSP_151')
     AUSP_ATINN_TO_COLUMN = {'143': 'CCAF', '604': 'RED_OUTLET', '148': 'ZGLOBAL_CUSTOMER', '151': 'ZTRADE_NAME'}
@@ -180,6 +185,9 @@ class MemoryManager:
             df = self._apply_adrc_reserved_filter(df, table_name)
         if df is not None and len(df) > 0:
             df = self._drop_fully_empty_rows(df, log_label=label)
+        if df is not None and len(df.columns):
+            from utils.sap_fixed_headers import apply_fixed_sap_header
+            df = apply_fixed_sap_header(df, table_name)
         return df
 
     def _ensure_db_integrity(self):
@@ -380,6 +388,7 @@ class MemoryManager:
                 print(f'   {_term("INFO")} {table_name} зарегистрирована как {self.TJ30T_TABLE}')
 
     def _collect_tables_to_load(self, table_names: list, add_reference_tables: bool=True):
+        """Какие физические таблицы читать: запрошенные плюс те, без которых правила не посчитать."""
         if not table_names:
             return []
         all_in_db = self._get_all_table_names()
@@ -933,6 +942,7 @@ class MemoryManager:
             return None
 
     def load_selected_tables_to_ram(self, table_names: list, add_reference_tables: bool=True):
+        """Читает перечисленные таблицы в память и вместе с ними связанные, например BUT020 и KNVV для ADR2."""
         if not table_names:
             self.load_all_data_to_ram()
             return
@@ -972,6 +982,7 @@ class MemoryManager:
         print(f'   {_term("CHART_UP")} Строк в памяти: {total_rows:,}, память: {total_memory:.1f} MB')
 
     def load_all_data_to_ram(self):
+        """Читает все таблицы базы в память."""
         print(f'{_term("ROCKET")} ЗАГРУЗКА ВСЕХ ДАННЫХ В ОЗУ...')
         all_tables = self._get_all_table_names()
         print(f'{_term("INFO")} Найдено таблиц: {len(all_tables)}')
@@ -1187,6 +1198,7 @@ class MemoryManager:
         return total_memory
 
     def get_table(self, table_name):
+        """Таблица из памяти. Если имени нет в кэше, ищет то же имя без учёта регистра."""
         requested_upper = str(table_name or '').strip().upper()
         df = None
         cache_key = None

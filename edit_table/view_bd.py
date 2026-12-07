@@ -1,3 +1,6 @@
+"""Просмотр таблиц базы, указанной в config/database.json.
+Печатает путь к файлу и источник (json, переменная окружения или флаг --db)."""
+
 from __future__ import annotations
 import argparse
 import os

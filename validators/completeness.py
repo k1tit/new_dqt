@@ -1,3 +1,6 @@
+"""Полнота: пустое значение в проверяемой колонке — ошибка.
+После маски применяется белый список исключений, такие строки остаются успешными."""
+
 import pandas as pd
 from .base_validator import BaseValidator
 
@@ -69,6 +72,7 @@ class CompletenessValidator(BaseValidator):
     # Общая полнота: пустая ячейка — ошибка. Свои правила материалов сюда не попадают.
 
     def validate(self, df, column_name, **kwargs):
+        """Пустая ячейка — ошибка. Строка из белого списка остаётся успешной."""
         if column_name not in df.columns:
             return (0, 0, None)
         rule_code = str(self.rule_info.get('rule_code', '')).strip().upper()

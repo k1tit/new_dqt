@@ -1,3 +1,5 @@
+"""Проверки разбора фиксированных заголовков SAP-выгрузки."""
+
 from __future__ import annotations
 
 import unittest
@@ -60,6 +62,28 @@ class FixedSapHeaderTests(unittest.TestCase):
         self.assertEqual(list(MARA_HEADER), list(bound.columns))
         self.assertEqual('ZFG', bound.iloc[0]['MTART'])
         self.assertEqual('COLA', bound.iloc[0]['MAKTX'])
+
+    def test_mara_partial_name_still_takes_the_fixed_header(self):
+        columns = ['MANDT'] + [f'col_{i}' for i in range(1, len(MARA_HEADER))]
+        row = [''] * len(MARA_HEADER)
+        row[10] = 'ZFG'
+        frame = pd.DataFrame([row], columns=columns)
+        bound = apply_fixed_sap_header(frame, 'MARA')
+        self.assertEqual(list(MARA_HEADER), list(bound.columns))
+        self.assertEqual('ZFG', bound.iloc[0]['MTART'])
+
+    def test_mara_header_row_of_different_width_is_promoted(self):
+        names = ['MANDT', 'MATNR', 'MTART', 'MEINS', 'MAKTX']
+        frame = pd.DataFrame([names, ['100', '10', 'ZFG', 'CS', 'COLA']], columns=[f'col_{i}' for i in range(5)])
+        bound = apply_fixed_sap_header(frame, 'MARA')
+        self.assertEqual(names, list(bound.columns))
+        self.assertEqual(1, len(bound))
+        self.assertEqual('ZFG', bound.iloc[0]['MTART'])
+
+    def test_mara_wrong_width_without_header_row_stays(self):
+        frame = pd.DataFrame([['10', 'ZFG']], columns=['col_0', 'col_1'])
+        bound = apply_fixed_sap_header(frame, 'MARA')
+        self.assertEqual(['col_0', 'col_1'], list(bound.columns))
 
     def test_ausp_width_is_not_renamed_as_makt(self):
         frame = pd.DataFrame([['x'] * len(AUSP_HEADER)], columns=[f'col_{i}' for i in range(len(AUSP_HEADER))])

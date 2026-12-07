@@ -1,3 +1,7 @@
+"""Меню и командная строка.
+Выбор отчёта customer или material, база из config/database.json, прогон правил,
+и команда [P]: новый Excel из quality_check_report(НОЯБРЬ) с пересобранным листом Report."""
+
 import os
 import sys
 import argparse
@@ -198,6 +202,7 @@ def _recreate_checker_from(checker):
 
 
 def build_checker(FastDataQualityChecker, profile: dict, *, parallel_tables=2, async_load=True, debug=False, reference_datetime=None, save_all_errors=False, parquet_cache=True, rebuild_parquet_cache=False):
+    """Собирает прогонщик под customer или material: свои правила и своя папка Excel."""
     os.makedirs(profile['output_dir'], exist_ok=True)
     print(f"[REPORT] {profile.get('title', profile['id'])}")
     print(f"  rules:  {profile['rules_file']}")
@@ -245,6 +250,7 @@ def _refresh_handlers_before_run(checker):
     return _recreate_checker_from(checker)
 
 def run_full_check(checker):
+    """Прогон всех таблиц выбранного отчёта."""
     print('\n' + '=' * 80)
     print('ЗАПУСК ПОЛНОЙ ПРОВЕРКИ ВСЕХ ТАБЛИЦ')
     print('=' * 80)
@@ -306,6 +312,7 @@ def prompt_reference_datetime(checker):
         checker.reference_datetime = None
 
 def run_table_check(checker, table_name, only_rule_codes: set | None=None):
+    """Прогон правил одной таблицы."""
     print('\n' + '=' * 80)
     print(f'ЗАПУСК ПРОВЕРКИ ТАБЛИЦЫ: {table_name}')
     print('=' * 80)
@@ -378,6 +385,7 @@ def run_selected_tables_check(checker, table_names, only_rule_codes: set | None=
     return checker, True
 
 def interactive_mode(checker, FastDataQualityChecker=None, checker_kwargs=None):
+    """Меню: полный прогон, одна таблица или пересборка листа Report."""
     print('\n' + '=' * 80)
     print('ИНТЕРАКТИВНЫЙ РЕЖИМ')
     print('=' * 80)
@@ -390,7 +398,7 @@ def interactive_mode(checker, FastDataQualityChecker=None, checker_kwargs=None):
         print('  [1] - Проверить таблицу по номеру')
         print('  [N] - Проверить таблицу по имени')
         print('  [M] - Проверить несколько таблиц')
-        print('  [P] - Новый отчёт из quality_check_report(НОЯБРЬ): без повторов правил, лист Report заново')
+        print('  [P] - Новый отчёт из своего файла: без повторов правил, лист Report заново')
         print('  [Q] - Выход')
         print(f"  Текущий отчёт: rules={os.path.basename(checker.rules_file)} -> {checker.output_dir}")
         print('  Перед проверкой F/1/N/M можно задать опорную дату для правил на дату (например RCCONF_173.1)')
@@ -448,7 +456,9 @@ def interactive_mode(checker, FastDataQualityChecker=None, checker_kwargs=None):
             else:
                 print('Имя таблицы не может быть пустым!')
         elif choice == 'P':
-            checker.refresh_report_sheet_from_latest()
+            source_name = input('Имя исходного файла (Enter — quality_check_report(НОЯБРЬ).xlsx): ').strip()
+            output_name = input('Имя нового файла (Enter — quality_check_report_дата.xlsx): ').strip()
+            checker.refresh_report_sheet_from_latest(source_name, output_name)
         elif choice == 'M':
             tables = list_tables(checker)
             if tables:
@@ -505,6 +515,7 @@ def parse_arguments():
     return parser.parse_args()
 
 def main():
+    """Разбор аргументов командной строки и старт."""
     args = parse_arguments()
     log_level = logging.DEBUG if args.debug else logging.INFO
     log_fmt = '%(levelname)s:%(name)s: %(message)s'

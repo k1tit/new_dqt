@@ -1,3 +1,5 @@
+"""Условия оплаты KNB1 и KNVV должны сходиться между собой."""
+
 import pandas as pd
 import sqlite3
 from utils.sqlite_safe import connect_sqlite

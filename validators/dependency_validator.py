@@ -1,3 +1,5 @@
+"""Поле обязательно, только если другое поле в строке заполнено."""
+
 import pandas as pd
 from .base_validator import BaseValidator
 

@@ -1,3 +1,5 @@
+"""Имя колонки из column_map.json: логическое поле SAP к фактическому заголовку в выгрузке."""
+
 from __future__ import annotations
 import json
 import os

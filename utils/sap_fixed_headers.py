@@ -1,3 +1,5 @@
+"""Разбор выгрузки, где заголовки SAP заданы фиксированным списком, а не первой строкой файла."""
+
 from __future__ import annotations
 
 import pandas as pd
@@ -71,7 +73,10 @@ _AUSP_TABLES = frozenset({
 
 
 def _norm(value) -> str:
-    return str(value or '').strip().upper().replace(' ', '').replace('_', '').replace('.', '')
+    text = str(value or '').strip().upper()
+    for ch in (' ', '_', '.', '/', '\\', '-'):
+        text = text.replace(ch, '')
+    return text
 
 
 def fixed_header_for(table_name: str):
@@ -98,31 +103,75 @@ def _row_is_header(row, header) -> bool:
     return all(_norm(value) == _norm(name) for value, name in zip(row, header))
 
 
+def _unique_header_names(values) -> list[str]:
+    seen: dict[str, int] = {}
+    out: list[str] = []
+    for i, raw in enumerate(values):
+        base = str(raw).strip() if raw is not None else ''
+        if not base or base.lower() == 'nan':
+            base = f'col_{i}'
+        key = _norm(base)
+        n = seen.get(key, 0)
+        seen[key] = n + 1
+        out.append(base if n == 0 else f'{base}_{n}')
+    return out
+
+
+def _promote_embedded_header(df: pd.DataFrame, table_name: str, header, needed) -> pd.DataFrame | None:
+    """Первые строки иногда и есть техническая шапка, даже если ширина не совпала с константой."""
+    tokens = {_norm(name) for name in header}
+    needed_n = {_norm(name) for name in needed}
+    limit = min(5, len(df))
+    for i in range(limit):
+        raw = [('' if pd.isna(v) else str(v).strip()) for v in df.iloc[i].tolist()]
+        norms = [_norm(v) for v in raw]
+        if not needed_n.issubset({v for v in norms if v}):
+            continue
+        nonempty = [v for v in norms if v]
+        hits = sum(1 for v in nonempty if v in tokens)
+        if not nonempty or hits / len(nonempty) < 0.6:
+            continue
+        out = df.iloc[i + 1:].copy()
+        out.columns = _unique_header_names(raw)
+        out.reset_index(drop=True, inplace=True)
+        print(
+            f'   [HEADER] {table_name}: строка {i + 1} была шапкой, '
+            f'столбцы привязаны ({len(out.columns)})'
+        )
+        return out
+    return None
+
+
 def apply_fixed_sap_header(df: pd.DataFrame, table_name: str) -> pd.DataFrame:
-    # Шапка по позиции только если нужных имён нет и число столбцов совпало. Уже известное имя не затирается.
+    """Привязывает фиксированную шапку, пока в кадре нет обязательных полей (MATNR, MTART и т.д.)."""
     header, needed = fixed_header_for(table_name)
     if df is None or header is None or not needed:
         return df
     if df.empty or _names_present(df.columns, needed):
         return df
-    if len(df.columns) != len(header):
-        return df
-    if _row_is_header(df.iloc[0].tolist(), header):
-        out = df.iloc[1:].copy()
+    promoted = _promote_embedded_header(df, table_name, header, needed)
+    if promoted is not None:
+        return promoted
+    if len(df.columns) == len(header):
+        if _row_is_header(df.iloc[0].tolist(), header):
+            out = df.iloc[1:].copy()
+            out.columns = list(header)
+            out.reset_index(drop=True, inplace=True)
+            print(
+                f'   [HEADER] {table_name}: первая строка была шапкой, '
+                f'столбцы привязаны ({len(header)})'
+            )
+            return out
+        out = df.copy()
         out.columns = list(header)
-        out.reset_index(drop=True, inplace=True)
         print(
-            f'   [HEADER] {table_name}: первая строка была шапкой, '
-            f'столбцы привязаны ({len(header)})'
+            f'   [HEADER] {table_name}: имена столбцов не распознаны, '
+            f'привязана шапка по позиции ({len(header)})'
         )
         return out
-    known = {_norm(name) for name in header}
-    if any(_norm(col) in known for col in df.columns):
-        return df
-    out = df.copy()
-    out.columns = list(header)
+    sample = ', '.join(str(col) for col in list(df.columns)[:8])
     print(
-        f'   [HEADER] {table_name}: имена столбцов не распознаны, '
-        f'привязана шапка по позиции ({len(header)})'
+        f'   [HEADER] {table_name}: шапка не привязана, столбцов {len(df.columns)} '
+        f'(в коде {len(header)}), имена: {sample}'
     )
-    return out
+    return df

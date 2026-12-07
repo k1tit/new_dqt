@@ -1,3 +1,6 @@
+"""Подключение к SQLite и выбор файла базы.
+Порядок: --db, переменная DQ_DATABASE, config/database.json, иначе самый новый db_*.db."""
+
 from __future__ import annotations
 import glob
 import json

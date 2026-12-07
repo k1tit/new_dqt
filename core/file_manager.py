@@ -1,3 +1,5 @@
+"""Запись строк с ошибками правила в Excel: листы по лимиту строк, имя файла по коду правила."""
+
 import os
 import pandas as pd
 from datetime import datetime

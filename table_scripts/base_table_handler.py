@@ -1,8 +1,11 @@
+"""Базовый класс обработчика таблицы: имя таблицы и точка входа проверки."""
+
 from abc import ABC, abstractmethod
 import pandas as pd
 import logging
 
 class BaseTableHandler(ABC):
+    """Обработчик одной SAP-таблицы, если правилу мало общего валидатора."""
 
     def __init__(self, table_name: str, df: pd.DataFrame, memory_manager, error_manager, config: dict=None):
         self.table_name = table_name

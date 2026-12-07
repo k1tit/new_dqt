@@ -1,3 +1,5 @@
+"""Просмотр таблицы из базы проекта без меню add_table."""
+
 from __future__ import annotations
 import argparse
 import os

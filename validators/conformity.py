@@ -1,3 +1,6 @@
+"""Соответствие формату и справочнику: телефон, город, символы, допустимые коды.
+Для телефона 39.3 и 39.5 пустой PERSNUMBER и заполненный разбираются разными кодами правил."""
+
 import pandas as pd
 import re
 import os
@@ -214,6 +217,7 @@ def _postal_invalid_mask_vectorized(
 class ConformityValidator(BaseValidator):
 
     def validate(self, df, column_name, allowed_values=None, technical_definition=None, rule_code=None, **kwargs):
+        """Значение не проходит формат или справочник — ошибка. Телефон 39.3 и 39.5 считаются здесь."""
         if column_name not in df.columns:
             return (0, 0, None)
         effective_rule_code = str(rule_code or self.rule_info.get('rule_code', '')).strip().upper()

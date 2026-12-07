@@ -1,3 +1,5 @@
+"""Короткий запуск add_table.py: тот же сценарий загрузки папки db в базу."""
+
 import os
 import py_compile
 import runpy

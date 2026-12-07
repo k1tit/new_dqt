@@ -1,3 +1,5 @@
+"""Проверка значения по шаблону формата из текста правила."""
+
 import pandas as pd
 import re
 from .base_validator import BaseValidator

@@ -1,3 +1,5 @@
+"""Сборка итогового Excel по уже посчитанным результатам правил."""
+
 import os
 import sys
 from datetime import datetime

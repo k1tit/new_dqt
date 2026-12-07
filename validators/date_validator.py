@@ -1,3 +1,5 @@
+"""Проверка, что значение колонки читается как дата SAP."""
+
 import pandas as pd
 from datetime import datetime
 from .base_validator import BaseValidator

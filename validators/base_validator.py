@@ -1,3 +1,5 @@
+"""Общий каркас валидатора: маска ошибки, описание и кадр строк для выгрузки."""
+
 from abc import ABC, abstractmethod
 import pandas as pd
 from datetime import datetime
@@ -13,6 +15,7 @@ except ImportError:
             return TERMINAL_SYMBOLS.get(symbol_name, '')
 
 class BaseValidator(ABC):
+    """Общая оценка колонки: какие строки ошибочны и что попадёт в файл ошибок."""
 
     def __init__(self, rule_info, error_saver=None):
         self.rule_info = rule_info
@@ -21,6 +24,7 @@ class BaseValidator(ABC):
 
     @abstractmethod
     def validate(self, df, column_name, **kwargs):
+        """Точка входа любого валидатора: кадр, колонка, число ошибок и строки для выгрузки."""
         pass
 
     def _prepare_error_dataframe(self, df, error_mask, error_type, error_description):

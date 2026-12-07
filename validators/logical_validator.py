@@ -1,3 +1,5 @@
+"""Логические условия правила, которые не сводятся к одной колонке."""
+
 import pandas as pd
 import numpy as np
 from utils.file_manager import ErrorFileManager

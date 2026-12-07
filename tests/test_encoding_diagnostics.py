@@ -1,3 +1,5 @@
+"""Проверки детектора испорченной кодировки в тексте выгрузки."""
+
 from __future__ import annotations
 
 import os

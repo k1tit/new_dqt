@@ -1,3 +1,5 @@
+"""Две колонки не должны совпадать, либо должны совпадать по тексту правила."""
+
 import pandas as pd
 from .base_validator import BaseValidator
 

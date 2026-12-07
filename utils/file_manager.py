@@ -1,3 +1,5 @@
+"""Пути и запись Excel с ошибками одного правила."""
+
 import os
 from datetime import datetime
 import pandas as pd

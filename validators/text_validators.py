@@ -1,3 +1,5 @@
+"""Текст: спецсимволы, повтор пробела, верхний регистр."""
+
 import re
 import pandas as pd
 from .base_validator import BaseValidator

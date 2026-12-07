@@ -1,3 +1,5 @@
+"""Проверка равенства двух полей одной строки, когда правило это требует."""
+
 import pandas as pd
 from .base_validator import BaseValidator
 

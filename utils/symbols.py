@@ -1,3 +1,5 @@
+"""Значки статуса для терминала и для книги Excel."""
+
 EXCEL_SYMBOLS = {'SUCCESS': chr(9989), 'ERROR': chr(10060), 'WARNING': chr(9888), 'INFO': chr(8505), 'SKIP': chr(9197), 'ROCKET': chr(128640), 'GEAR': chr(9881), 'MAGNIFYING_GLASS': chr(128269), 'CHECKMARK': chr(10003), 'CHART_UP': chr(128200), 'CHART_DOWN': chr(128201), 'CLIPBOARD': chr(128203), 'FILE_FOLDER': chr(128193), 'PAGE': chr(128196), 'TABLE': chr(128188), 'COLUMN': chr(128209), 'BOOKS': chr(128218), 'SAVE': chr(128190), 'TARGET': chr(127919), 'PALETTE': chr(127912), 'CELEBRATION': chr(127881), 'BAR_CHART': chr(128202), 'MEMO': chr(128221)}
 TERMINAL_SYMBOLS = {'SUCCESS': '[OK]', 'ERROR': '[ERROR]', 'WARNING': '[WARN]', 'INFO': '[INFO]', 'SKIP': '[SKIP]', 'ROCKET': '[START]', 'GEAR': '[PROC]', 'MAGNIFYING_GLASS': '[CHECK]', 'CHECKMARK': '[DONE]', 'CHART_UP': '[STAT+]', 'CHART_DOWN': '[STAT-]', 'CLIPBOARD': '[CLIP]', 'FILE_FOLDER': '[DIR]', 'PAGE': '[FILE]', 'TABLE': '[TABLE]', 'COLUMN': '[COL]', 'BOOKS': '[DATA]', 'SAVE': '[SAVE]', 'TARGET': '[TARGET]', 'PALETTE': '[STYLE]', 'CELEBRATION': '[DONE]', 'BAR_CHART': '[CHART]', 'MEMO': '[NOTE]'}
 

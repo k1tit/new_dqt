@@ -1,3 +1,5 @@
+"""Проверки материальных правил: MVKE, MARC, описание RU, область MATNR."""
+
 from __future__ import annotations
 
 import unittest

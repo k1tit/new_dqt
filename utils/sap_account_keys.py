@@ -1,3 +1,5 @@
+"""Нормализация номера клиента и партнёра: только цифры, ведущие нули до одной длины."""
+
 from __future__ import annotations
 import re
 from typing import Any
