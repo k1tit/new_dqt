@@ -9689,12 +9689,37 @@ class FastDataQualityChecker:
             print(f'[INFO] Повторные строки правил убраны ({len(dropped_codes)}): {", ".join(dropped_codes)}')
         return dropped_codes
 
+    def _november_report_path(self):
+        filename = 'quality_check_report(НОЯБРЬ).xlsx'
+        folders = []
+        out = getattr(self, 'output_dir', None)
+        if out:
+            folders.append(out)
+            folders.append(os.path.dirname(os.path.abspath(out)))
+        home = os.path.expanduser('~')
+        folders.append(os.path.join(home, 'Downloads'))
+        folders.append(os.path.join(home, 'Desktop'))
+        seen = set()
+        for folder in folders:
+            if not folder:
+                continue
+            key = os.path.normcase(os.path.abspath(folder))
+            if key in seen or not os.path.isdir(folder):
+                continue
+            seen.add(key)
+            path = os.path.join(folder, filename)
+            if os.path.isfile(path):
+                return path
+        return None
+
     def refresh_report_sheet_from_latest(self):
         from openpyxl import load_workbook
-        candidates = self._report_xlsx_candidates()
-        if not candidates:
-            print(f'[INFO] В {getattr(self, "output_dir", "")} нет xlsx отчётов')
+        named = self._november_report_path()
+        if not named:
+            print('[INFO] Не найден quality_check_report(НОЯБРЬ).xlsx в папке отчётов, в корне проекта, в Загрузках или на рабочем столе')
             return None
+        candidates = [named]
+        print(f'[INFO] Источник: {named}')
         for path in candidates:
             try:
                 probe = load_workbook(path)
@@ -9707,8 +9732,10 @@ class FastDataQualityChecker:
                 print(f'[INFO] Пропуск {os.path.basename(path)}: нет сводки с кодом, описанием, ответственным, всего и ошибок')
                 continue
             stamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+            out_dir = getattr(self, 'output_dir', None) or os.path.dirname(path)
+            os.makedirs(out_dir, exist_ok=True)
             new_path = os.path.join(
-                os.path.dirname(path),
+                out_dir,
                 f'{self._safe_filename_token(self.report_prefix)}_{stamp}.xlsx',
             )
             shutil.copy2(path, new_path)
