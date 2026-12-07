@@ -390,7 +390,7 @@ def interactive_mode(checker, FastDataQualityChecker=None, checker_kwargs=None):
         print('  [1] - Проверить таблицу по номеру')
         print('  [N] - Проверить таблицу по имени')
         print('  [M] - Проверить несколько таблиц')
-        print('  [P] - Лист Report по последнему отчёту (самый новый по дате в папке)')
+        print('  [P] - Новый отчёт из последнего по дате: без повторов правил, лист Report заново')
         print('  [Q] - Выход')
         print(f"  Текущий отчёт: rules={os.path.basename(checker.rules_file)} -> {checker.output_dir}")
         print('  Перед проверкой F/1/N/M можно задать опорную дату для правил на дату (например RCCONF_173.1)')

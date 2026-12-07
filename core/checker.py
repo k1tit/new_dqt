@@ -4643,7 +4643,13 @@ class FastDataQualityChecker:
         return None
 
     def _append_result(self, result):
+        code = str(result.get('rule_code') or '').strip().upper()
+        table = str(result.get('table_name') or '').strip().upper()
         with self._results_lock:
+            for existing in self.results:
+                if str(existing.get('rule_code') or '').strip().upper() == code and str(existing.get('table_name') or '').strip().upper() == table:
+                    print(f'      [WARN] {code}: повтор в отчёте пропущен ({table})')
+                    return
             self.results.append(result)
 
     def _should_save_current_rule(self):
@@ -9662,6 +9668,27 @@ class FastDataQualityChecker:
                 return ws, found, found_cols
         return None
 
+    def _drop_duplicate_summary_rule_rows(self, summary_ws, header_row, code_col):
+        code_idx = column_index_from_string(code_col)
+        seen = set()
+        drop_rows = []
+        dropped_codes = []
+        for row in range(header_row + 1, (summary_ws.max_row or header_row) + 1):
+            raw = summary_ws.cell(row, code_idx).value
+            if raw is None or str(raw).strip() == '':
+                continue
+            key = str(raw).strip().upper()
+            if key in seen:
+                drop_rows.append(row)
+                dropped_codes.append(key)
+            else:
+                seen.add(key)
+        for row in reversed(drop_rows):
+            summary_ws.delete_rows(row, 1)
+        if dropped_codes:
+            print(f'[INFO] Повторные строки правил убраны ({len(dropped_codes)}): {", ".join(dropped_codes)}')
+        return dropped_codes
+
     def refresh_report_sheet_from_latest(self):
         from openpyxl import load_workbook
         candidates = self._report_xlsx_candidates()
@@ -9670,16 +9697,34 @@ class FastDataQualityChecker:
             return None
         for path in candidates:
             try:
-                wb = load_workbook(path)
+                probe = load_workbook(path)
             except Exception as exc:
                 print(f'[WARN] Не открылся {path}: {exc}')
                 continue
+            layout = self._summary_layout(probe)
+            probe.close()
+            if layout is None:
+                print(f'[INFO] Пропуск {os.path.basename(path)}: нет сводки с кодом, описанием, ответственным, всего и ошибок')
+                continue
+            stamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+            new_path = os.path.join(
+                os.path.dirname(path),
+                f'{self._safe_filename_token(self.report_prefix)}_{stamp}.xlsx',
+            )
+            shutil.copy2(path, new_path)
+            print(f'[INFO] Новый отчёт из {os.path.basename(path)} -> {os.path.basename(new_path)}')
+            try:
+                wb = load_workbook(new_path)
+            except Exception as exc:
+                print(f'[ERROR] Не открылась копия {new_path}: {exc}')
+                return None
             layout = self._summary_layout(wb)
             if layout is None:
                 wb.close()
-                print(f'[INFO] Пропуск {os.path.basename(path)}: нет сводки с кодом, описанием, ответственным, всего и ошибок')
-                continue
+                print(f'[ERROR] В копии нет сводки: {new_path}')
+                return None
             summary_ws, header_row, cols = layout
+            self._drop_duplicate_summary_rule_rows(summary_ws, header_row, cols['code'])
             data_start = header_row + 1
             code_idx = column_index_from_string(cols['code'])
             err_idx = column_index_from_string(cols['errors'])
@@ -9700,23 +9745,14 @@ class FastDataQualityChecker:
                 data_start=data_start,
             )
             try:
-                wb.save(path)
+                wb.save(new_path)
             except Exception as exc:
                 wb.close()
-                print(f'[ERROR] Не удалось записать {path}: {exc}')
+                print(f'[ERROR] Не удалось записать {new_path}: {exc}')
                 return None
             wb.close()
-            print(f'[INFO] Лист Report записан в последний отчёт: {path}')
-            stamp = re.search(r'(.+)_(\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})\.xlsx$', os.path.basename(path), re.IGNORECASE)
-            if stamp:
-                stable = os.path.join(os.path.dirname(path), stamp.group(1) + '.xlsx')
-                if os.path.abspath(stable) != os.path.abspath(path):
-                    try:
-                        shutil.copy2(path, stable)
-                        print(f'[INFO] Та же книга скопирована в {stable}')
-                    except Exception as exc:
-                        print(f'[WARN] Копия без даты не обновлена ({stable}): {exc}')
-            return path
+            print(f'[INFO] Лист Report обновлён в новом файле: {new_path}')
+            return new_path
         print('[INFO] Подходящий отчёт со сводкой не найден')
         return None
 
