@@ -589,7 +589,7 @@ class ConformityValidator(BaseValidator):
             if rule_code == 'RCCONF_39.5.2':
                 error_description = f'Invalid telephone number format in {column_name}. RCCONF_39.5.2: 10 digits starting with 9, or 11 digits 89…/79…, or 11 digits 8x (second digit not 9). All digits only (spaces, dashes, brackets, leading + allowed).'
             else:
-                error_description = f'Invalid telephone number format in {column_name}. RCCONF_39.5: 10 digits starting with 9, or 11 digits 89…. All digits only (spaces, dashes, brackets, leading + allowed).'
+                error_description = f'Invalid telephone number format in {column_name}. RCCONF_39.5: 10 digits not starting with 8, or 11 digits starting with 8 (second digit any). All digits only (spaces, dashes, brackets, leading + allowed).'
             if error_count > 0:
                 error_df = self._prepare_error_dataframe(df, error_mask, 'CONFORMITY', error_description)
             else:

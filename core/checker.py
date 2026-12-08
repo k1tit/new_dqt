@@ -2922,7 +2922,7 @@ class FastDataQualityChecker:
                     print(f'      [{rule_code}] Убраны из ошибок номера с валидным форматом: {before - error_count} строк, осталось {error_count}')
             if error_df.empty:
                 return
-            # DIAG: почему массовый fail (ожидаемо: не mobile 9…/89… по technical_definition)
+            # DIAG: почему массовый fail по формату TEL_NUMBER
             if rule_code in ['RCCONF_39.5', 'RCCONF_39.5.2'] and tel_col and len(error_df) > 1000:
                 try:
                     from utils.ru_tel_format import tel_to_digits
@@ -2930,8 +2930,11 @@ class FastDataQualityChecker:
                     lens = digs.str.len().value_counts().head(6)
                     prefixes = digs.str[:2].value_counts().head(8)
                     print(f'      [DIAG] {rule_code}: top len(digits) среди ошибок: {dict(lens)}')
-                    print(f'      [DIAG] {rule_code}: top prefix2: {dict(prefixes)} (валидны только 9×10 / 89×11'
-                          f"{' / 79×11 / 8×11' if rule_code.endswith('.2') else ''})")
+                    if rule_code.endswith('.2'):
+                        valid_note = '9×10 / 79×11 / 8×11'
+                    else:
+                        valid_note = '10 цифр не с 8 / 11 цифр с 8'
+                    print(f'      [DIAG] {rule_code}: top prefix2: {dict(prefixes)} (валидны только {valid_note})')
                 except Exception:
                     pass
         key = f'{rule_code}_{table_name}'
