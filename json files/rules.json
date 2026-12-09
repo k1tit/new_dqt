@@ -2176,10 +2176,9 @@
       "rule_code": "RCCONF_39.5.2",
       "rule_description": "TEL_NUMBER number format validation (only rows with filled PERSNUMBER)",
       "technical_definition_RU": [
-        "IF PERSNUMBER IS NULL THEN '' ELSE IF TEL_NUMBER IS NULL THEN '' ELSE IF",
-        "TEL_NUMBER REGEXP '[^0-9]' THEN '0' ELSE IF TEL_NUMBER LIKE '9%' AND",
-        "LENGTH(TEL_NUMBER) = 10 THEN '1' ELSE IF TEL_NUMBER LIKE '8%' AND",
-        "LENGTH(TEL_NUMBER) = 11 AND SUBSTR(TEL_NUMBER, 2, 1) != '9' THEN '1' ELSE '0'"
+        "IF PERSNUMBER IS NULL THEN '' ELSE IF TEL_NUMBER IS NULL OR TEL_NUMBER = '' THEN ''",
+        "ELSE IF LENGTH(TEL_NUMBER) = 10 AND LEFT(TEL_NUMBER, 1) <> '8' THEN '1'",
+        "ELSE IF LENGTH(TEL_NUMBER) = 11 AND LEFT(TEL_NUMBER, 1) = '8' THEN '1' ELSE '0'"
       ],
       "value_checked": "TEL_NUMBER",
       "datamart_or_reference_table_used": "ADR2",

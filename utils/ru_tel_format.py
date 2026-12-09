@@ -73,7 +73,7 @@ def tel_raw_has_only_allowed_chars(raw, digits: str) -> bool:
 
 
 def is_valid_rccconf_39_5_digits(digits: str) -> bool:
-    """RCCONF_39.5: LEN=10 и первая цифра не 8, либо LEN=11 и первая цифра 8."""
+    """RCCONF_39.5 и RCCONF_39.5.2: LEN=10 и первая цифра не 8, либо LEN=11 и первая цифра 8."""
     if not digits or not digits.isdigit():
         return False
     if len(digits) == 10 and digits[0] != '8':
@@ -84,15 +84,7 @@ def is_valid_rccconf_39_5_digits(digits: str) -> bool:
 
 
 def is_valid_rccconf_39_5_2_digits(digits: str) -> bool:
-    if not digits or not digits.isdigit():
-        return False
-    if len(digits) == 10 and digits[0] == '9':
-        return True
-    if len(digits) == 11 and (digits.startswith('89') or digits.startswith('79')):
-        return True
-    if len(digits) == 11 and digits[0] == '8' and digits[1] != '9':
-        return True
-    return False
+    return is_valid_rccconf_39_5_digits(digits)
 
 
 def is_valid_rccconf_39_5_value(val, rule_code: str = 'RCCONF_39.5') -> bool:
@@ -134,20 +126,11 @@ def invalid_rccconf_39_5_mask(series, rule_code: str = 'RCCONF_39.5'):
     has_letter = s_norm.str.contains(r'[a-zA-Z]', na=False)
     bad_chars = has_letter | (cleaned.ne(digits) & ~trail)
 
-    rc = str(rule_code or '').strip().upper()
     len_d = digits.str.len()
-    if rc == 'RCCONF_39.5.2':
-        second = digits.str.get(1).fillna('')
-        fmt_ok = (
-            (len_d.eq(10) & digits.str.startswith('9'))
-            | (len_d.eq(11) & (digits.str.startswith('89') | digits.str.startswith('79')))
-            | (len_d.eq(11) & digits.str.startswith('8') & second.ne('9'))
-        )
-    else:
-        fmt_ok = (
-            (len_d.eq(10) & ~digits.str.startswith('8'))
-            | (len_d.eq(11) & digits.str.startswith('8'))
-        )
+    fmt_ok = (
+        (len_d.eq(10) & ~digits.str.startswith('8'))
+        | (len_d.eq(11) & digits.str.startswith('8'))
+    )
 
     invalid = (~empty) & (~no_digits) & (bad_chars | ~fmt_ok)
     return invalid.fillna(False)

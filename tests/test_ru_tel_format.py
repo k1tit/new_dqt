@@ -28,20 +28,17 @@ class RuTelFormat395Tests(unittest.TestCase):
             '123456789',
             '812345678901',
         ]
-        for value in valid:
-            self.assertTrue(is_valid_rccconf_39_5_value(value, 'RCCONF_39.5'), value)
-        for value in invalid:
-            self.assertFalse(is_valid_rccconf_39_5_value(value, 'RCCONF_39.5'), value)
-
-    def test_filled_persnumber_rule_is_unchanged(self):
-        self.assertTrue(is_valid_rccconf_39_5_value('9123456789', 'RCCONF_39.5.2'))
-        self.assertTrue(is_valid_rccconf_39_5_value('79123456789', 'RCCONF_39.5.2'))
-        self.assertFalse(is_valid_rccconf_39_5_value('7123456789', 'RCCONF_39.5.2'))
+        for rule_code in ('RCCONF_39.5', 'RCCONF_39.5.2'):
+            for value in valid:
+                self.assertTrue(is_valid_rccconf_39_5_value(value, rule_code), f'{rule_code} {value}')
+            for value in invalid:
+                self.assertFalse(is_valid_rccconf_39_5_value(value, rule_code), f'{rule_code} {value}')
 
     def test_mask_matches_formula(self):
         series = pd.Series(['9123456789', '8123456789', '80123456789', '79123456789', ''])
-        mask = invalid_rccconf_39_5_mask(series, 'RCCONF_39.5')
-        self.assertEqual([False, True, False, True, False], mask.tolist())
+        expected = [False, True, False, True, False]
+        self.assertEqual(expected, invalid_rccconf_39_5_mask(series, 'RCCONF_39.5').tolist())
+        self.assertEqual(expected, invalid_rccconf_39_5_mask(series, 'RCCONF_39.5.2').tolist())
 
 
 if __name__ == '__main__':

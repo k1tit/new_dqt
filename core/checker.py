@@ -2930,11 +2930,10 @@ class FastDataQualityChecker:
                     lens = digs.str.len().value_counts().head(6)
                     prefixes = digs.str[:2].value_counts().head(8)
                     print(f'      [DIAG] {rule_code}: top len(digits) среди ошибок: {dict(lens)}')
-                    if rule_code.endswith('.2'):
-                        valid_note = '9×10 / 79×11 / 8×11'
-                    else:
-                        valid_note = '10 цифр не с 8 / 11 цифр с 8'
-                    print(f'      [DIAG] {rule_code}: top prefix2: {dict(prefixes)} (валидны только {valid_note})')
+                    print(
+                        f'      [DIAG] {rule_code}: top prefix2: {dict(prefixes)} '
+                        '(валидны только 10 цифр не с 8 / 11 цифр с 8)'
+                    )
                 except Exception:
                     pass
         key = f'{rule_code}_{table_name}'
