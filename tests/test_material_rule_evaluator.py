@@ -7,6 +7,15 @@ import unittest
 import pandas as pd
 
 from utils.material_rule_evaluator import (
+    evaluate_rpcomp_30_2,
+    evaluate_rpcomp_30_7,
+    evaluate_rpconf_149_10,
+    evaluate_rpconf_149_11,
+    evaluate_rpconf_149_12,
+    evaluate_rpconf_199_10,
+    evaluate_rpconf_282_3,
+    evaluate_rpconf_282_5,
+    evaluate_rpconf_282_6,
     evaluate_ausp_bpp_rule,
     evaluate_makt_rule,
     evaluate_mara_rule,
@@ -1127,6 +1136,105 @@ class MvkeCompletenessTests(unittest.TestCase):
         }), 'RPCONF_262.6', 'MVGR3', finished)
         self.assertEqual(['10'], list(ban['df']['MATNR']))
         self.assertEqual([False], list(ban['ok_mask']))
+
+
+class LocalMvkeRuleTests(unittest.TestCase):
+    def _load(self, mara, makt):
+        def load(name):
+            return {'MARA': mara, 'MAKT': makt}.get(name, pd.DataFrame())
+        return load
+
+    def test_local_rules_drop_rows_without_standalone_ru(self):
+        mara = pd.DataFrame({
+            'MATNR': ['10', '20'],
+            'MTART': ['ZFG', 'ZFG'],
+            'MATKL': ['100', '100'],
+        })
+        makt = pd.DataFrame({
+            'MATNR': ['10', '20'],
+            'SPRAS': ['E', 'E'],
+            'MAKTX': ['COLA RU', 'COLA'],
+        })
+        mvke = pd.DataFrame({
+            'MATNR': ['10', '20'],
+            'VKORG': ['3600', '3600'],
+            'MTPOS': ['NORM', 'NORM'],
+            'MVGR1': ['CIJ', 'CIJ'],
+            'MVGR4': ['450', '450'],
+            'PRAT3': ['X', 'X'],
+        })
+        load = self._load(mara, makt)
+        mtpos = evaluate_rpconf_199_10(mvke, 'MTPOS', load)
+        prat = evaluate_rpconf_282_3(mvke, 'PRAT3', load)
+        self.assertEqual(['10'], list(mtpos['df']['MATNR']))
+        self.assertEqual(['10'], list(prat['df']['MATNR']))
+
+    def test_mtpos_norm_for_finished_goods(self):
+        mara = pd.DataFrame({'MATNR': ['10', '20'], 'MTART': ['ZFG', 'ZSF'], 'MATKL': ['100', '100']})
+        makt = pd.DataFrame({'MATNR': ['10', '20'], 'MAKTX': ['COLA RU', 'SYRUP RU']})
+        mvke = pd.DataFrame({'MATNR': ['10', '10', '20'], 'MTPOS': ['NORM', 'ZRAW', None]})
+        result = evaluate_rpconf_199_10(mvke, 'MTPOS', self._load(mara, makt))
+        self.assertIsNone(result['skip_reason'])
+        self.assertEqual(['10', '10'], list(result['df']['MATNR']))
+        self.assertEqual([True, False], list(result['ok_mask']))
+
+    def test_prat3_juice_requires_x(self):
+        mara = pd.DataFrame({'MATNR': ['10', '20'], 'MTART': ['ZFG', 'ZFG'], 'MATKL': ['100', '100']})
+        makt = pd.DataFrame({'MATNR': ['10', '20'], 'MAKTX': ['JUICE RU', 'COLA RU']})
+        mvke = pd.DataFrame({
+            'MATNR': ['10', '10', '10', '20'],
+            'MVGR1': ['CIJ', 'CIJ', 'CIJ', 'OTH'],
+            'MVGR4': ['450', '450', '450', '450'],
+            'PRAT3': [None, 'X', 'Y', 'X'],
+        })
+        result = evaluate_rpconf_282_3(mvke, 'PRAT3', self._load(mara, makt))
+        self.assertEqual(['10', '10', '10'], list(result['df']['MATNR']))
+        self.assertEqual([False, True, False], list(result['ok_mask']))
+
+    def test_prat2_core_pack_lists(self):
+        mara = pd.DataFrame({'MATNR': ['10'], 'MTART': ['ZFG'], 'MATKL': ['100']})
+        makt = pd.DataFrame({'MATNR': ['10'], 'MAKTX': ['COLA RU']})
+        short = pd.DataFrame({
+            'MATNR': ['10'], 'PRODH': ['010100120972097'], 'MVGR4': ['117'], 'PRAT2': ['X'],
+        })
+        wide = evaluate_rpconf_282_6(short, 'PRAT2', self._load(mara, makt))
+        narrow = evaluate_rpconf_282_5(short, 'PRAT2', self._load(mara, makt))
+        self.assertEqual(['10'], list(wide['df']['MATNR']))
+        self.assertEqual([True], list(wide['ok_mask']))
+        self.assertTrue(narrow.get('no_rows_after_filters'))
+
+    def test_zmm_brand_and_ktgrm_values(self):
+        mara = pd.DataFrame({
+            'MATNR': ['10', '20', '30', '40'],
+            'MTART': ['ZMM', 'ZMM', 'ZRW', 'ZSF'],
+            'MATKL': ['1003004', '1003003', '100', '100'],
+        })
+        makt = pd.DataFrame({
+            'MATNR': ['10', '20', '30', '40'],
+            'MAKTX': ['STRAW RU', 'CUP RU', 'RAW RU', 'SYRUP RU'],
+        })
+        brand = pd.DataFrame({'MATNR': ['10', '10', '20'], 'MVGR1': ['YYY', 'ZZZ', None]})
+        straws = evaluate_rpcomp_30_2(brand, 'MVGR1', self._load(mara, makt))
+        self.assertEqual(['10'], list(straws['df']['MATNR']))
+        self.assertEqual([True], list(straws['ok_mask']))
+        empty_brand = evaluate_rpcomp_30_2(pd.DataFrame({'MATNR': ['10'], 'MVGR1': [None]}), 'MVGR1', self._load(mara, makt))
+        self.assertEqual([False], list(empty_brand['ok_mask']))
+        cups = evaluate_rpcomp_30_7(pd.DataFrame({'MATNR': ['20'], 'MVGR1': ['YA2']}), 'MVGR1', self._load(mara, makt))
+        self.assertEqual([True], list(cups['ok_mask']))
+        ktgrm = pd.DataFrame({
+            'MATNR': ['30', '40', '40'],
+            'VKORG': ['3600', '3600', '3900'],
+            'KTGRM': ['35', 'C1', '35'],
+        })
+        zrw = evaluate_rpconf_149_10(ktgrm, 'KTGRM', self._load(mara, makt))
+        zsf_c1 = evaluate_rpconf_149_11(ktgrm, 'KTGRM', self._load(mara, makt))
+        zsf_35 = evaluate_rpconf_149_12(ktgrm, 'KTGRM', self._load(mara, makt))
+        self.assertEqual(['30'], list(zrw['df']['MATNR']))
+        self.assertEqual([True], list(zrw['ok_mask']))
+        self.assertEqual(['40'], list(zsf_c1['df']['MATNR']))
+        self.assertEqual([True], list(zsf_c1['ok_mask']))
+        self.assertEqual(['40'], list(zsf_35['df']['MATNR']))
+        self.assertEqual([True], list(zsf_35['ok_mask']))
 
 
 if __name__ == '__main__':
