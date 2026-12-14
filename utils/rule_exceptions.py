@@ -10,6 +10,9 @@ import pandas as pd
 
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _DEFAULT_PATH = os.path.join(_PROJECT_ROOT, 'json files', 'conf_rule_exceptions.json')
+_CUSTOMER_PARTNERS_PATH = os.path.join(
+    _PROJECT_ROOT, 'json files', 'customer_partner_exceptions.json'
+)
 
 
 def _norm_value(raw) -> str:
@@ -60,6 +63,30 @@ def load_rule_exceptions(path: Optional[str] = None) -> dict:
     return out
 
 
+def _is_customer_rule(rule_code: str) -> bool:
+    return str(rule_code or '').strip().upper().startswith('RC')
+
+
+@lru_cache(maxsize=2)
+def load_customer_partner_exceptions(path: Optional[str] = None) -> frozenset:
+    file_path = path or _CUSTOMER_PARTNERS_PATH
+    if not os.path.isfile(file_path):
+        return frozenset()
+    with open(file_path, encoding='utf-8') as fh:
+        data = json.load(fh)
+    raw = data if isinstance(data, list) else (data or {}).get('partners') or (data or {}).get('kunnr') or []
+    return frozenset(_norm_partner(v) for v in raw if _norm_partner(v))
+
+
+def _partners_for_rule(rule_code: str, path: Optional[str] = None) -> frozenset:
+    code = str(rule_code or '').strip().upper()
+    cfg = load_rule_exceptions(path).get(code) or {}
+    partners = set(cfg.get('partners') or ())
+    if _is_customer_rule(code):
+        partners |= set(load_customer_partner_exceptions())
+    return frozenset(p for p in partners if p)
+
+
 def find_partner_column(columns) -> Optional[str]:
     wanted = {
         'KUNNR', 'PARTNER', 'CUSTOMER', 'CUSTOMER_CODE', 'BPARTNER',
@@ -86,14 +113,30 @@ def value_exception_mask(series: pd.Series, rule_code: str, path: Optional[str] 
 
 
 def partner_exception_mask(df: pd.DataFrame, rule_code: str, path: Optional[str] = None) -> pd.Series:
-    cfg = load_rule_exceptions(path).get(str(rule_code or '').strip().upper()) or {}
-    allowed = cfg.get('partners') or frozenset()
-    if not allowed or df is None or df.empty:
-        return pd.Series(False, index=df.index if df is not None else [])
+    if df is None:
+        return pd.Series(dtype=bool)
+    allowed = _partners_for_rule(rule_code, path)
+    if not allowed or df.empty:
+        return pd.Series(False, index=df.index)
     partner_col = find_partner_column(df.columns)
     if not partner_col:
         return pd.Series(False, index=df.index)
     return df[partner_col].map(_norm_partner).isin(allowed)
+
+
+def drop_forgiven_error_rows(rule_code: str, error_df: Optional[pd.DataFrame], path: Optional[str] = None):
+    """Убирает из error_df партнёров-исключений. Возвращает (df, сколько снято)."""
+    if error_df is None or not isinstance(error_df, pd.DataFrame) or error_df.empty:
+        return error_df, 0
+    if not _is_customer_rule(rule_code):
+        return error_df, 0
+    mask = partner_exception_mask(error_df, rule_code, path=path)
+    if mask is None or not bool(mask.any()):
+        return error_df, 0
+    dropped = int(mask.sum())
+    kept = error_df.loc[~mask].copy()
+    print(f'      [EXCEPT] {rule_code}: {dropped:,} строк помечены как OK по исключениям партнёров')
+    return kept, dropped
 
 
 def clear_errors_for_exceptions(

@@ -1314,7 +1314,12 @@ class FastDataQualityChecker:
                 if result and isinstance(result, dict):
                     error_df_res = result.get('error_df', pd.DataFrame())
                     error_count_result = int(result.get('error_count', result.get('failed', 0)))
-                    failed = int(result.get('failed', error_count_result))
+                    error_df_res, error_count_result = self._forgive_customer_error_frame(
+                        rule_code_now, error_df_res, error_count_result
+                    )
+                    result['error_df'] = error_df_res if error_df_res is not None else pd.DataFrame()
+                    result['error_count'] = error_count_result
+                    failed = error_count_result
                     passed = int(result.get('passed', 0))
                     if result.get('total_records') is not None:
                         total_rows = int(result['total_records'])
@@ -1561,6 +1566,14 @@ class FastDataQualityChecker:
                     if result and isinstance(result, dict):
                         err = int(result.get('failed', result.get('error_count', 0)))
                         tot = int(result.get('total_records', 0))
+                        error_df_res, err = self._forgive_customer_error_frame(
+                            rule_code, result.get('error_df'), err
+                        )
+                        result['error_df'] = error_df_res
+                        result['failed'] = err
+                        result['error_count'] = err
+                        if tot:
+                            result['passed'] = max(tot - err, 0)
                         if save_result:
                             result['check_date'] = timestamp
                             result['table_name'] = table_name
@@ -2195,6 +2208,7 @@ class FastDataQualityChecker:
                 if bad:
                     idx_err = df_to_validate.loc[eval_mask].iloc[bad].index
                     error_mask.loc[idx_err] = True
+                error_mask = self._forgive_customer_error_mask(rule_code, df_to_validate, error_mask)
                 error_count = int(error_mask.sum())
                 total_rows = int(eval_mask.sum())
                 error_description = (
@@ -2234,6 +2248,7 @@ class FastDataQualityChecker:
                     return (0, 0)
                 # IF VTWEG=04 AND SPART=02 AND VSBED='05' THEN '1' ELSE IF ... VSBED != '05' THEN '0'
                 error_mask = eval_mask & (vsbed_norm != '05')
+                error_mask = self._forgive_customer_error_mask(rule_code, df_to_validate, error_mask)
                 error_count = int(error_mask.sum())
                 total_rows = int(eval_mask.sum())
                 n_ok = int((eval_mask & (vsbed_norm == '05')).sum())
@@ -2314,6 +2329,7 @@ class FastDataQualityChecker:
                     error_mask = non_null_mask & ~country_values_upper.isin(valid_countries)
                 else:
                     error_mask = pd.Series([False] * len(df_to_validate), index=df_to_validate.index)
+                error_mask = self._forgive_customer_error_mask(rule_code, df_to_validate, error_mask)
                 error_count = error_mask.sum()
                 total_rows = int(non_null_mask.sum())
                 error_description = f'Country code in {country_col} not found in reference table T005 (ISO 3166 standard). Valid codes must exist in T005.LAND1.'
@@ -2372,6 +2388,7 @@ class FastDataQualityChecker:
                 # Любое число знаков после . или , (не обязательно 6)
                 fmt_ok = s.str.match(self.GEO_COORD_FORMAT_RE, na=False)
                 error_mask = evaluated_mask & ~fmt_ok
+                error_mask = self._forgive_customer_error_mask(rule_code, df_to_validate, error_mask)
                 error_count = int(error_mask.sum())
                 print(f'      [DEBUG] {rule_code}: coord_col={coord_col}, evaluated={total_rows:,}, errors={error_count:,} (any decimals after .|,)')
                 error_description = (
@@ -2432,6 +2449,7 @@ class FastDataQualityChecker:
                 country_s = df_to_validate[country_col].astype(str).str.strip()
                 country_missing = df_to_validate[country_col].isna() | (country_s == '') | country_s.str.lower().isin(['none', 'null', 'nan', 'na'])
                 error_mask = tel_filled & country_missing
+                error_mask = self._forgive_customer_error_mask(rule_code, df_to_validate, error_mask)
                 error_count = int(error_mask.sum())
                 total_rows = int(tel_filled.sum())
                 error_description = f'{country_col} is required when {tel_col} has a value (ADR2 scope).'
@@ -2567,6 +2585,7 @@ class FastDataQualityChecker:
                     allowed |= term_to_planning.get('*', set())
                     allowed_series.loc[idx] = allowed
                 error_mask = evaluated_mask & ~df_to_validate.index.to_series().apply(lambda i: fdgrv_upper.loc[i] in (allowed_series.loc[i] or set()))
+                error_mask = self._forgive_customer_error_mask(rule_code, df_to_validate, error_mask)
                 error_count = int(error_mask.sum())
                 error_description = "Invalid value in column FDGRV: planning_group_code not found in conf_planning_group_matrix for terms_of_payment_code (ZTERM) with wildcard '*'. Skip if FDGRV empty or KNA1 account_group_code (KTOKD) starts with 7 or IN (9096,9022,9023,9095)."
                 error_df = validator._prepare_error_dataframe(df_to_validate, error_mask, 'CONFORMITY', error_description) if error_count > 0 else None
@@ -2726,6 +2745,7 @@ class FastDataQualityChecker:
                                 error_count = len(error_df)
                                 print(f'      [FILTER] Отфильтровано error_df по индексам исходного DataFrame: {len(error_df)} записей')
                             break
+            error_df, error_count = self._forgive_customer_error_frame(rule_code, error_df, error_count)
             if error_df is not None and (not error_df.empty):
                 if len(error_df) > total_rows:
                     print(f'      [ERROR] Валидатор вернул error_df с {len(error_df)} строками, но total_rows={total_rows}')
@@ -2755,6 +2775,42 @@ class FastDataQualityChecker:
             if save_result:
                 self._log_failed_rule(rule, table_name, str(e), timestamp)
             return (0, 0)
+
+    def _forgive_customer_error_mask(self, rule_code, df, error_mask):
+        if not str(rule_code or '').upper().startswith('RC'):
+            return error_mask
+        if df is None or error_mask is None:
+            return error_mask
+        try:
+            from utils.rule_exceptions import clear_errors_for_exceptions
+            return clear_errors_for_exceptions(df, rule_code, error_mask)
+        except Exception as exc:
+            print(f'      [WARN] customer partner exceptions: {exc}')
+            return error_mask
+
+    def _forgive_customer_error_frame(self, rule_code, error_df, error_count):
+        count = int(error_count or 0)
+        if not str(rule_code or '').upper().startswith('RC'):
+            return error_df, count
+        try:
+            from utils.rule_exceptions import drop_forgiven_error_rows, find_partner_column, _norm_partner
+            new_df, dropped = drop_forgiven_error_rows(rule_code, error_df)
+        except Exception as exc:
+            print(f'      [WARN] customer partner exceptions: {exc}')
+            return error_df, count
+        if not dropped:
+            return error_df, count
+        if new_df is None or getattr(new_df, 'empty', True):
+            return (new_df if new_df is not None else pd.DataFrame()), 0
+        old_len = 0 if error_df is None else len(error_df)
+        if count == old_len:
+            return new_df, len(new_df)
+        col = find_partner_column(new_df.columns)
+        if col:
+            keys = new_df[col].map(_norm_partner)
+            keys = keys[keys != '']
+            return new_df, int(keys.nunique())
+        return new_df, max(0, count - dropped)
 
     def _promote_lookup_columns_in_error_df(self, error_df):
         """LOOKUP_* / DQ_* — в начало Excel ошибок (удобно читать рядом со STAT)."""
@@ -3456,6 +3512,7 @@ class FastDataQualityChecker:
             error_df['LOOKUP_OTHER_TAX_TYPE'] = matched_type.loc[error_mask].values
             error_df['LOOKUP_OTHER_TAXNUM'] = matched_value.loc[error_mask].values
             error_df['DQ_COLUMN_CHECKED'] = f'{tax_col},LOOKUP_OTHER_TAXNUM'
+        error_df, error_count = self._forgive_customer_error_frame(rule_code, error_df, error_count)
         is_suspicious = self._check_if_suspicious(rule_code, error_count, total_rows)
         if save_result:
             rule_info = {
@@ -4085,6 +4142,7 @@ class FastDataQualityChecker:
             )
         # В ошибки — ВСЕ строки клиентов с нарушением (без head(1) / drop_duplicates по Customer)
         error_mask = df_scoped['_cust_key'].isin(error_keys) if error_keys else pd.Series(False, index=df_scoped.index)
+        error_mask = self._forgive_customer_error_mask(rule_code, df_scoped, error_mask)
         error_count = int(error_mask.sum())
         print(f'      [FILTER] {rule_code} ошибок: {error_count:,} строк ({len(error_keys):,} клиентов)')
         error_df = validator._prepare_error_dataframe(df_scoped, error_mask, 'COMPLETENESS', error_description) if error_count > 0 else None
