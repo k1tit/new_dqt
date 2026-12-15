@@ -20,10 +20,13 @@ DEFAULT_CUSTOMERS = os.path.join(os.path.dirname(__file__), 'kunnr_115_11.txt')
 MATRIX_PATH = os.path.join(_PROJECT_ROOT, 'json files', 'conf_planning_group_matrix.json')
 SKIP_KTOKD = frozenset({'9096', '9022', '9023', '9095'})
 KUNNR_CANDIDATES = ('KUNNR', 'Customer', 'CUSTOMER', 'customer_code')
-FDGRV_CANDIDATES = ('FDGRV', 'Plan. Group', 'Plan Group', 'Planning group', 'planning_group_code')
-ZTERM_CANDIDATES = ('ZTERM', 'PayT', 'Payment Terms', 'terms_of_payment_code')
-BUKRS_CANDIDATES = ('BUKRS', 'CoCd', 'company_code', 'Company Code')
-KTOKD_CANDIDATES = ('KTOKD', 'Group_1', 'account_group_code', 'Group 1')
+FDGRV_CANDIDATES = (
+    'FDGRV', 'GrP', 'Plan. Group', 'Plan Group', 'Plan_Group', 'Planning group',
+    'Planning_group', 'Planning Group', 'planning_group_code', 'Plng Group', 'Cash mgmt group',
+)
+ZTERM_CANDIDATES = ('ZTERM', 'PayT', 'Payment Terms', 'Payment_Terms', 'terms_of_payment_code')
+BUKRS_CANDIDATES = ('BUKRS', 'CoCd', 'company_code', 'Company Code', 'Company_Code')
+KTOKD_CANDIDATES = ('KTOKD', 'Group_1', 'Group 1', 'account_group_code', 'Account group', 'Account_group', 'CuGp')
 
 
 def norm_id(value) -> str:
@@ -75,13 +78,24 @@ def table_columns(conn, table: str) -> list[str]:
     return [row[1] for row in rows]
 
 
+def compact_name(name: str) -> str:
+    return re.sub(r'[^A-Z0-9]', '', str(name).strip().upper())
+
+
 def pick_column(columns: list[str], candidates: tuple[str, ...], label: str) -> str:
-    upper = {str(col).strip().upper(): col for col in columns}
+    by_compact = {}
+    for col in columns:
+        by_compact.setdefault(compact_name(col), col)
     for name in candidates:
-        found = upper.get(name.upper())
+        found = by_compact.get(compact_name(name))
         if found:
             return found
-    raise SystemExit(f'В таблице нет колонки {label}. Есть: {columns[:25]}')
+    if label.endswith('FDGRV'):
+        for col in columns:
+            key = compact_name(col)
+            if 'PLAN' in key and 'GR' in key:
+                return col
+    raise SystemExit(f'В таблице нет колонки {label}. Есть: {columns}')
 
 
 def load_matrix(path: str) -> dict[str, set[str]]:
