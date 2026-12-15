@@ -2046,7 +2046,11 @@ class FastDataQualityChecker:
                 self._log_skipped_rule(rule, table_name, "Нет строк для оценки RCCONF_371.2 после фильтра PAFKT + central_order_block_code='M'", timestamp)
                 return (0, 0)
             params['allowed_values'] = ['0001', '0002', '0003', '0004', '0005', '0006', '0007', '0008', '0009', '0010', 'DF', 'F1', 'F2', 'F3', 'F4', 'F5', 'FX', 'Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7']
-        from utils.material_rule_evaluator import MATERIAL_RULE_CODES, evaluate_material_rule
+        from utils.material_rule_evaluator import (
+            MATERIAL_RULE_CODES,
+            evaluate_material_rule,
+            format_small_scope_comment,
+        )
         if rule_code in MATERIAL_RULE_CODES:
             if not matched_column or matched_column not in df_to_validate.columns:
                 self._log_skipped_rule(
@@ -2092,8 +2096,9 @@ class FastDataQualityChecker:
             )
             scoped = evaluation.get('df')
             skip_reason = evaluation.get('skip_reason')
+            scope_comment = format_small_scope_comment(rule_code, evaluation.get('stats') or {}, skip_reason or '')
             if skip_reason and evaluation.get('no_rows_after_filters'):
-                self._log_empty_scope_success(rule, table_name, timestamp)
+                self._log_empty_scope_success(rule, table_name, timestamp, comment=scope_comment)
                 return (0, 0)
             if skip_reason:
                 self._log_skipped_rule(rule, table_name, skip_reason, timestamp)
@@ -2120,10 +2125,10 @@ class FastDataQualityChecker:
                 }
                 if self._parallel_lock:
                     with self._parallel_lock:
-                        self._save_rule_result(rule_info, total_rows, error_count, 0, timestamp, is_suspicious)
+                        self._save_rule_result(rule_info, total_rows, error_count, 0, timestamp, is_suspicious, scope_comment=scope_comment)
                         self._save_rule_error_with_limit(rule_code, table_name, error_df, error_count, is_suspicious, total_rows=total_rows)
                 else:
-                    self._save_rule_result(rule_info, total_rows, error_count, 0, timestamp, is_suspicious)
+                    self._save_rule_result(rule_info, total_rows, error_count, 0, timestamp, is_suspicious, scope_comment=scope_comment)
                     self._save_rule_error_with_limit(rule_code, table_name, error_df, error_count, is_suspicious, total_rows=total_rows)
             elif error_df is not None and (not error_df.empty):
                 if self._parallel_lock:
@@ -3067,7 +3072,7 @@ class FastDataQualityChecker:
             return True
         return False
 
-    def _save_rule_result(self, rule_info, total_rows, error_count, execution_time, timestamp, is_suspicious, filtered_adr2_addr_partner_df=None):
+    def _save_rule_result(self, rule_info, total_rows, error_count, execution_time, timestamp, is_suspicious, filtered_adr2_addr_partner_df=None, scope_comment=''):
         """Итог одного правила: сколько записей смотрели, сколько ошибок, какой статус."""
         passed_count = total_rows - error_count
         total_records_evaluated = passed_count + error_count
@@ -3108,6 +3113,8 @@ class FastDataQualityChecker:
         elif is_suspicious and total_records_evaluated > 0:
             error_percent = error_count / total_records_evaluated * 100
             comments = f'ПОДОЗРИТЕЛЬНО: {error_percent:.1f}% ДАННЫХ С ОШИБКАМИ - ПРОВЕРИТЬ ЛОГИКУ ПРАВИЛА'
+        if scope_comment:
+            comments = f'{comments} {scope_comment}'.strip() if comments else scope_comment
         result = {'rule_code': rule_info['rule_code'], 'rule_description': rule_info['rule_description'], 'quality_category': rule_info['quality_category'], 'table_name': rule_info['table_name'], 'column_checked': rule_info.get('original_column', ''), 'matched_column': rule_info['matched_column'], 'total_records': total_records_evaluated, 'passed': passed_count, 'failed': error_count, 'total_evaluated': total_records_evaluated, 'success_rate_%': round(success_rate, 2), 'execution_time_sec': round(execution_time, 2), 'check_date': timestamp, 'status': status, 'status_color': status_color, 'error_file': error_file_status, 'comments': comments}
         rule_code = str(rule_info.get('rule_code', '')).strip()
         # ADR2: «Всего записей» — пары ADDRNUMBER+PARTNER после фильтра правила, отдельный файл списка не пишется.
@@ -8718,7 +8725,7 @@ class FastDataQualityChecker:
         except Exception as e:
             print(f'      [WARN] Ошибка добавления central_order_block_code из KNA1 для {rule_code}: {e}')
             return df
-    def _log_empty_scope_success(self, rule, table_name, timestamp):
+    def _log_empty_scope_success(self, rule, table_name, timestamp, comment=''):
         # После фильтров строк не осталось: статус Успешно, нули, не ПРОПУЩЕНО и не ошибка выполнения.
         self._last_rule_skip_reason = None
         self._thread_rule_state.skip_reason = None
@@ -8743,7 +8750,7 @@ class FastDataQualityChecker:
             'status': 'УСПЕШНО',
             'status_color': 'green',
             'error_file': 'Нет',
-            'comments': 'Строк для анализа после фильтров не оказалось.',
+            'comments': comment or 'Строк для анализа после фильтров не оказалось.',
         })
 
     def _log_skipped_rule(self, rule, table_name, reason, timestamp):

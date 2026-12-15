@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Техническая инструкция. Скрипты, правила, справочники</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 11pt; line-height: 1.42; color: #202020; margin: 0; }
+  h1 { font-size: 16.5pt; color: #1f4e79; margin: 18px 0 8px; page-break-before: always; border-bottom: 2px solid #1f4e79; padding-bottom: 3px; }
+  h1.first { page-break-before: auto; }
+  h2 { font-size: 13pt; color: #1f4e79; margin: 14px 0 6px; }
+  h3 { font-size: 12pt; color: #143c64; margin: 12px 0 4px; }
+  p { margin: 0 0 8px; }
+  ul, ol { margin: 4px 0 10px; padding-left: 18px; }
+  li { margin: 0 0 3px; }
+  code, .path { font-family: Consolas, "Courier New", monospace; font-size: 10pt; }
+  pre {
+    font-family: Consolas, "Courier New", monospace;
+    font-size: 9.5pt;
+    line-height: 1.35;
+    background: #f4f7fb;
+    border: 1px solid #d5dee8;
+    padding: 8px 10px;
+    margin: 6px 0 10px;
+    white-space: pre-wrap;
+  }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: 10pt; page-break-inside: auto; }
+  th, td { border: 1px solid #d0d7e2; padding: 4px 6px; vertical-align: top; text-align: left; }
+  th { background: #1f4e79; color: #fff; font-weight: 600; }
+  tr { page-break-inside: avoid; }
+  .note { background: #fff6ea; padding: 8px 10px; margin: 8px 0 12px; }
+  .cover { background: #1f4e79; color: #fff; padding: 22px 18px 18px; margin: 0 0 14px; }
+  .cover h1 { color: #fff; border: 0; font-size: 22pt; margin: 8px 0; page-break-before: auto; }
+  .cover p { margin: 0; }
+  .flow { display: flex; flex-direction: column; gap: 0; margin: 8px 0 12px; }
+  .box { border: 1.5px solid #1f4e79; background: #f4f7fb; padding: 6px 10px; }
+  .box b { color: #1f4e79; }
+  .arrow { text-align: center; color: #1f4e79; font-size: 14pt; line-height: 1; margin: 1px 0; }
+  .row2 { display: flex; gap: 8px; }
+  .row2 .box { flex: 1; }
+  .muted { color: #555; font-size: 10pt; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <p>Техническая инструкция</p>
+  <h1>Скрипты, правила и справочники</h1>
+  <p>Что где лежит, зачем так написано и как это вызывается из main.py.<br>
+  Папка программы: C:\Users\kitit\Desktop\new_dq\new_dqt</p>
+</div>
+
+<p>Это вторая инструкция. Первая описывает, какие клавиши нажать, чтобы получить Excel. Здесь разобран сам конвейер: файлы, которые участвуют в прогоне, и файлы, которые лежат рядом и в меню не входят.</p>
+<p>Правила хранятся в JSON, а не в коде, чтобы список проверок можно было читать отдельно от Python. Код нужен там, где формулы не сводятся к «пусто / не пусто в одной колонке»: соединения таблиц, область клиента 9038, ATINN, оборудование, телефон, исключения. Поэтому <code>core/checker.py</code> большой: общий каркас один, а особые правила реализованы функциями.</p>
+
+<h1 class="first">1. Что происходит при запуске main.py</h1>
+<p>Команда <code>python main.py</code> из папки программы ничего в SAP не качает и таблицы в базу не заливает. Она открывает уже существующий файл SQLite и считает правила.</p>
+
+<div class="flow">
+  <div class="box"><b>python main.py</b><br>разбор аргументов, выбор файла базы</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>utils/sqlite_safe.py</b> — resolve_database_path<br>порядок: --db, переменная DQ_DATABASE, config/database.json, иначе самый новый db_*.db</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>Вопрос C / M / A</b><br>utils/report_profiles.py выбирает файл правил и папку Excel. База одна и та же.</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>core/checker.py</b> — FastDataQualityChecker<br>читает rules, поднимает MemoryManager, валидаторы и обработчики таблиц</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>Меню</b> F — все таблицы профиля, 1 / N / M — часть таблиц, L — список таблиц в базе, P — пересобрать лист Report, Q — выход</div>
+  <div class="arrow">↓</div>
+  <div class="row2">
+    <div class="box"><b>Память</b><br>core/memory_manager.py<br>SQLite или cache/parquet</div>
+    <div class="box"><b>Правило</b><br>обработчик таблицы<br>или валидатор колонки</div>
+    <div class="box"><b>Итог</b><br>сводка xlsx и папка errors_</div>
+  </div>
+</div>
+
+<p>Профиль <code>customer</code> берёт <code>json files/rules.json</code> (169 правил, 30 таблиц) и пишет в <code>quality_reports</code>, префикс файла <code>quality_check_report</code>. Профиль <code>material</code> берёт <code>json files/material_rules.json</code> (64 правила на MARA, MAKT, MARC, MVKE и корзину AUSP 829.861) и пишет в <code>Material report</code>, префикс <code>material_check_report</code>. Буква A гоняет оба профиля подряд по одной базе.</p>
+<p>Перед F / 1 / N / M спрашивается опорная дата. Пустой Enter оставляет часы компьютера. Дата <code>YYYY-MM-DD</code> или <code>DD.MM.YYYY</code> ставит конец этого календарного дня. Так сделано для правил «на дату» вроде RCCONF_173.1: возраст блокировки считается от даты снимка, а не от дня, когда запустили программу.</p>
+<p>Перед каждой проверкой <code>reload_table_handlers</code> перечитывает с диска <code>core/checker.py</code> и обработчики таблиц. Правка кода подхватывается без нового запуска процесса, если меню ещё открыто.</p>
+
+<h2>Почему база выбирается именно так</h2>
+<p><code>config/database.json</code> — единственное место, куда человек пишет имя файла, сейчас это <code>db_november.db</code>. Флаг <code>--db</code> и переменная <code>DQ_DATABASE</code> сильнее файла, чтобы разовый прогон не требовал правки настройки. Если указанного файла нет, а в папке лежат другие <code>db_*.db</code>, берётся самый новый по времени изменения. Поэтому новый месяц начинают с уже созданного пустого файла: иначе заливка молча откроет прошлый файл. Для отчёта файл обязан существовать (<code>must_exist=True</code>), иначе <code>main.py</code> заканчивается с кодом 2.</p>
+
+<h1>2. Жизнь одного правила</h1>
+<p>Запись в <code>rules.json</code> или <code>material_rules.json</code> — это карточка, не программа. Ключ верхнего уровня — имя таблицы SAP. Внутри карточки: код, текст, категория Completeness или Conformity, колонка SAP, логическое имя поля и формула <code>technical_definition_RU</code>. Формула объясняет смысл. Считает её Python.</p>
+
+<div class="flow">
+  <div class="box"><b>Карточка правила</b> — код, таблица, колонка, категория, формула</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>Кадр таблицы</b> из MemoryManager. Заголовки приводятся к именам SAP через sap_fixed_headers и column_map.json</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>Область</b> — пустые строки снимаются. Для части правил остаётся только группа счетов 9038, активный завод, RU-описание, cooler и статус оборудования</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>Счёт</b> — особая функция в checker или utils, либо валидатор по категории. Исключения снимают ошибку, строка остаётся в «Оценено»</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>Строка сводки</b> и, если ошибки есть, Excel в errors_. В конце лист Report: полнота с весом 0,4, соответствие с весом 0,2</div>
+</div>
+
+<p>Префиксы кодов: <code>RC</code> — клиент и оборудование, <code>RP</code> — материал. <code>COMP</code> — полнота, <code>CONF</code> — соответствие. Глобальный список партнёров из <code>customer_partner_exceptions.json</code> применяется только к правилам <code>RC*</code>, у которых есть колонка партнёра. Материал <code>RP*</code> этот список не читает.</p>
+<p>Исключение устроено так специально: строка остаётся в знаменателе и считается успешной. Выкинуть её из «Оценено» было бы завышением процента. То же делает <code>conf_rule_exceptions.json</code> для отдельных правил (город RCCONF_22.4 и точечные партнёры).</p>
+<p>На листе Report серым и вне весов стоит правило <code>RPCONF_284.1</code> (<code>GRAY_REPORT_RULES</code>). Повтор одной пары «код + таблица» в сводку второй раз не пишется.</p>
+<p>Статус строки: УСПЕШНО при нуле ошибок; ОШИБКИ, если ошибки есть; ПОДОЗРИТЕЛЬНО или МАССОВЫЕ ОШИБКИ, если их слишком много относительно объёма; ОШИБКА ВЫПОЛНЕНИЯ, если нечего было считать; ПРОПУЩЕНО, если правило обошли с причиной в комментарии. В файл ошибок по умолчанию попадает не больше 100 000 строк (<code>MAX_ERRORS_TO_SAVE</code>). Полное число ошибок в сводке при этом сохраняется, в колонке файла будет пометка «Частично».</p>
+
+<h2>Как выбирается валидатор</h2>
+<p><code>_get_validator_for_rule</code> сначала смотрит категорию. Completeness почти всегда идёт в <code>CompletenessValidator</code>: пустая ячейка — ошибка, затем белый список. Дальше несколько кодов названы явно, потому что текст описания двусмысленный: RCCONF_119.2 сверяет условия оплаты KNB1 и KNVV, RCCONF_113.1 — контрольный счёт и группу, RCCONF_15.1 — логика, а не формат. Остальное выбирается по словам описания: «cannot be the same», «специальные символы», «uppercase», «missing». Всё, что не попало в эти ветки, получает <code>ConformityValidator</code>.</p>
+<p>Так сделано, потому что исторически правило опознавали по английскому <code>rule_description</code>. Явные коды добавлены поверх, когда одно и то же слово в описании начало уводить проверку не в тот класс. Новое особое правило надёжнее вешать на код, а не на подстроку описания.</p>
+
+<h1>3. Каталоги</h1>
+<table>
+  <tr><th>Путь</th><th>Роль</th></tr>
+  <tr><td><code>main.py</code></td><td>Меню и командная строка. Сам правила не считает.</td></tr>
+  <tr><td><code>core/</code></td><td>Прогон, память таблиц, запись файла ошибок.</td></tr>
+  <tr><td><code>table_scripts/</code></td><td>Отдельный проход для таблиц, где одного валидатора колонки мало.</td></tr>
+  <tr><td><code>validators/</code></td><td>Классы проверок: полнота, соответствие, текст, даты, пары колонок.</td></tr>
+  <tr><td><code>utils/</code></td><td>База, профили, карты колонок, формулы правил, исключения, кэш.</td></tr>
+  <tr><td><code>json files/</code></td><td>Правила и справочники. В SQLite не заливаются, читаются в момент прогона.</td></tr>
+  <tr><td><code>edit_table/</code></td><td>Заливка Excel в SQLite, просмотр и удаление таблиц.</td></tr>
+  <tr><td><code>scripts/</code></td><td>Разовые утилиты: список нужных таблиц, выгрузки срезов, сервис загрузки.</td></tr>
+  <tr><td><code>config/database.json</code></td><td>Имя файла базы.</td></tr>
+  <tr><td><code>db/</code></td><td>Входящие Excel и CSV. Имя подпапки — имя таблицы. Месячную полку incoming сюда не кладут.</td></tr>
+  <tr><td><code>db_*.db</code></td><td>Сама база, рядом с main.py.</td></tr>
+  <tr><td><code>cache/parquet/</code></td><td>Слепок таблиц для чтения. Имя папки — имя файла базы без расширения.</td></tr>
+  <tr><td><code>quality_reports/</code>, <code>Material report/</code></td><td>Готовый Excel и папки errors_.</td></tr>
+  <tr><td><code>tests/</code></td><td>Закрепление особых формул. В прогон отчёта не входят.</td></tr>
+</table>
+
+<h1>4. core — прогон</h1>
+<h2>core/checker.py</h2>
+<p>Класс <code>FastDataQualityChecker</code>. Это рабочий прогонщик. <code>main.py</code> загружает его функцией <code>load_checker_module</code> и перед проверкой перечитывает модуль с диска. Порядок внутри <code>run</code>: выбрать таблицы профиля, для каждой загрузить кадр, для каждого правила посчитать маску ошибок, записать строку результата, в конце собрать книгу.</p>
+<p>Книгу пишет сам checker, метод <code>_create_correct_report</code>. Два файла: с датой и временем в имени и копия без даты (<code>quality_check_report.xlsx</code> или <code>material_check_report.xlsx</code>). Копия без даты перезаписывается следующим полным прогоном того же профиля. Листы: <code>Report</code> первым и «Сводка проверок». Ответственный в сводке берётся из <code>json files/rule_owners.json</code>.</p>
+<p>Особые ветки checker существуют рядом с общим валидатором, потому что им нужен чужой кадр или своя формула: телефон RCCONF_39.5, геокоординаты, страна по T005, VKGRP/VKBUR, VSBED, FDGRV, налоговый номер, RCCOMP_149, оборудование 342/278/386–389, материальные MVKE и MARA. Эти ветки вызывают функции из <code>utils/</code>, а не прячут формулу в JSON.</p>
+<h2>core/memory_manager.py</h2>
+<p>Кэш кадров. Для таблицы сначала ищется <code>cache/parquet/&lt;имя_базы&gt;/&lt;таблица&gt;.parquet</code>. Файл кэша годится, только если он не старше файла SQLite (допуск 2 секунды). После новой заливки время базы обновляется, старый parquet отбрасывается и таблица читается из SQLite заново, затем кэш пишется снова. Флаг <code>--rebuild-parquet-cache</code> заставляет перечитать SQLite, даже если метка времени выглядит свежей. Пустой parquet не блокирует чтение базы.</p>
+<p>Вместе с выбранной таблицей подтягиваются связанные. Для ADR2 это BUT020, KNA1 и KNVV: в ADR2 нет номера клиента, он приходит через адрес. Для оборудования к V_EQUI, JEST и AUSP_EQUIPMENT добавляются TJ30T, INOB и KNA1. Для материала к MARA и MARC добавляется MAKT. Список этих зависимостей продублирован в <code>scripts/report_required_tables.py</code>, чтобы можно было увидеть, каких выгрузок не хватает, не запуская отчёт.</p>
+<p>После чтения снимаются полные дубликаты (на очень больших таблицах шаг пропускается), полностью пустые строки и служебный фильтр ADRC. Заголовки SAP, если первая строка выгрузки была не шапкой, поднимает <code>utils/sap_fixed_headers.py</code>.</p>
+<h2>core/file_manager.py и utils/file_manager.py</h2>
+<p>Оба файла описывают запись Excel с ошибками одного правила. В прогон подключён <code>utils/file_manager.py</code>: его импортирует checker. <code>core/file_manager.py</code> — параллельная реализация и меню её не вызывает.</p>
+<h2>core/__init__.py</h2>
+<p>Отдаёт наружу класс <code>FastDataQualityChecker</code>. Меню импортирует модуль <code>core.checker</code> напрямую, чтобы иметь возможность перезагрузить его.</p>
+
+<h1>5. table_scripts — особые таблицы</h1>
+<p>Обработчик нужен, когда правило смотрит не на одну колонку, а на связку полей и справочник. Загрузчик в checker ищет конкретное имя класса. Если класса нет, таблица идёт общим путём, без падения прогона.</p>
+<table>
+  <tr><th>Файл</th><th>Класс, который ждёт checker</th><th>Зачем</th></tr>
+  <tr><td><code>base_table_handler.py</code></td><td>BaseTableHandler</td><td>Общий каркас: имя таблицы и точка входа проверки.</td></tr>
+  <tr><td><code>kna1_handler.py</code></td><td>KNA1Handler, подключается</td><td>Группа счетов, блокировки, связки атрибутов KNA1 и справочники.</td></tr>
+  <tr><td><code>adrc_handler.py</code></td><td>ADRCHandler, подключается</td><td>Адрес: правила, которым мало проверки одной колонки CITY1 или STREET.</td></tr>
+  <tr><td><code>taxnum_handler.py</code></td><td>TaxNumHandler на DFKKBPTAXNUM и суффиксы 1–6</td><td>Формат налогового номера, страна и сверка значений в одной строке. Несколько физических таблиц — один обработчик, потому что выгрузка приходит кусками.</td></tr>
+  <tr><td><code>but000_handler.py</code></td><td>Ищется BUT000Handler, в файле его нет</td><td>Старый отдельный прогонщик: внутри класс тоже называется FastDataQualityChecker. На меню он не заменяет <code>core/checker.py</code>. Правила BUT000 считаются общим путём.</td></tr>
+</table>
+
+<h1>6. validators</h1>
+<table>
+  <tr><th>Файл</th><th>Класс</th><th>Когда берётся</th></tr>
+  <tr><td><code>base_validator.py</code></td><td>BaseValidator</td><td>Общая маска ошибки и кадр строк для выгрузки.</td></tr>
+  <tr><td><code>completeness.py</code></td><td>CompletenessValidator</td><td>Категория Completeness и описания про missing. После маски — исключения.</td></tr>
+  <tr><td><code>conformity.py</code></td><td>ConformityValidator</td><td>Ветка по умолчанию и явные коды формата. Телефон 39.3 и 39.5, город, символы, допустимые коды. Пустой PERSNUMBER и заполненный для телефона разбираются разными кодами.</td></tr>
+  <tr><td><code>text_validators.py</code></td><td>SpecialCharacters, ConsecutiveSpaces, Uppercase</td><td>По словам описания: спецсимволы, повтор пробела, верхний регистр.</td></tr>
+  <tr><td><code>advanced_special_characters.py</code></td><td>AdvancedSpecialCharactersValidator</td><td>RCCONF_18.2, 22.2, 388.2. Список запрещённых символов лежит в conf_special_characters.json, а не в коде, чтобы адресные правила можно было ужесточить без правки класса.</td></tr>
+  <tr><td><code>cross_column.py</code></td><td>CrossColumnEqualityValidator</td><td>«Не могут совпадать».</td></tr>
+  <tr><td><code>cross_column_equality.py</code></td><td>CrossColumnEqualityCheckValidator</td><td>«Должны совпадать», когда описание говорит check if equals.</td></tr>
+  <tr><td><code>payment_terms_consistency.py</code></td><td>PaymentTermsConsistencyValidator</td><td>Условия оплаты KNB1 и KNVV, код RCCONF_119.2.</td></tr>
+  <tr><td><code>recon_account_consistency.py</code></td><td>ReconAccountConsistencyValidator</td><td>Пара «группа счетов — контрольный счёт» по conf_recon_accounts.json, код RCCONF_113.1.</td></tr>
+  <tr><td><code>logical_validator.py</code></td><td>LogicalValidator</td><td>RCCONF_15.1 и условия, которые не являются одной колонкой.</td></tr>
+  <tr><td><code>date_validator.py</code></td><td>DateValidator</td><td>Значение читается как дата SAP.</td></tr>
+  <tr><td><code>dependency_validator.py</code></td><td>DependencyValidator</td><td>Поле обязательно, только если другое поле в строке заполнено.</td></tr>
+  <tr><td><code>format_validator.py</code></td><td>FormatValidator</td><td>Шаблон формата из текста правила.</td></tr>
+  <tr><td><code>length_validator.py</code></td><td>UppercaseValidator</td><td>Длина и регистр. Имя класса историческое.</td></tr>
+</table>
+
+<h1>7. utils — формулы и инфраструктура</h1>
+<p>Сюда вынесены куски, которые checker вызывает много раз. Формула живёт в одном модуле, чтобы тест мог проверить её без всего прогона.</p>
+<table>
+  <tr><th>Файл</th><th>Зачем так</th></tr>
+  <tr><td><code>sqlite_safe.py</code></td><td>Единый выбор файла базы и подключение с ожиданием блокировки. И меню, и заливка, и просмотр ходят сюда, чтобы не разъехаться по разным файлам.</td></tr>
+  <tr><td><code>report_profiles.py</code></td><td>Два отчёта — два JSON и две папки Excel, одна база. Профиль не копирует данные.</td></tr>
+  <tr><td><code>column_map.json</code> читает <code>column_map_resolver.py</code></td><td>В правилах поле называется customer_activity_cluster_code, в выгрузке колонка KATR1. Карта переводит логическое имя и псевдонимы Excel в техническое имя SAP. Без карты одно и то же поле из разных выгрузок не сходилось бы.</td></tr>
+  <tr><td><code>column_matcher.py</code></td><td>Поиск колонки, если заголовок отличается пробелом, регистром или суффиксом.</td></tr>
+  <tr><td><code>sap_fixed_headers.py</code></td><td>У части выгрузок шапка SAP задана списком, а первая строка файла — данные или служебный заголовок. Модуль поднимает настоящие имена колонок. Для MARA список длинный, поэтому он не зашит в checker.</td></tr>
+  <tr><td><code>sap_date_format.py</code></td><td>Даты SAP приходят как YYYYMMDD, ISO с временем или число Excel. Один разбор на все правила.</td></tr>
+  <tr><td><code>sap_account_keys.py</code></td><td>Номер клиента и партнёра: только цифры, ведущие нули до одной длины. Иначе 3800000133 и 03800000133 считались бы разными людьми.</td></tr>
+  <tr><td><code>rule_exceptions.py</code></td><td>Белые списки. Строка остаётся в оценке. Глобальный список партнёров склеивается с правилом только для RC*. Кэш списков сбрасывается в тестах.</td></tr>
+  <tr><td><code>ru_tel_format.py</code></td><td>Общая формула RCCONF_39.5 и 39.5.2: длина 10 и первая цифра не 8, либо длина 11 и первая цифра 8. Два кода делят формулу, чтобы она не разъехалась.</td></tr>
+  <tr><td><code>ru_geo_bounds.py</code></td><td>RCCONF_383.3 и 384.3: координата внутри прямоугольника России. Ноль у повторного клиента прощается, если у того же партнёра есть строка внутри границ.</td></tr>
+  <tr><td><code>empty_rows.py</code></td><td>Полностью пустая строка снимается до подсчёта, иначе она раздувает и ошибки, и знаменатель.</td></tr>
+  <tr><td><code>symbols.py</code></td><td>Значки статуса в консоли и в Excel.</td></tr>
+  <tr><td><code>encoding_diagnostics.py</code></td><td>Поиск текста, испорченного кодировкой: значение гоняют обратно в однобайтовую кодировку и читают как UTF-8. В прогон отчёта не встроен, его вызывает отдельный скрипт выгрузки.</td></tr>
+  <tr><td><code>dm_customer_equipment.py</code></td><td>Логическая витрина оборудования. Физической таблицы dm_customer_equipment в базе нет: фильтры V_EQUI, JEST, TJ30T и связь CUOBJ с материалом собираются в pandas, потому что из SAP приходят плоские дампы, а не готовая витрина.</td></tr>
+  <tr><td><code>dm_product_general.py</code></td><td>Область материала вокруг MARA, флаг базовой области.</td></tr>
+  <tr><td><code>dm_product_plant.py</code></td><td>Область MARC: завод из plant_code_mapping, отсев неактивных кодов, российский контур.</td></tr>
+  <tr><td><code>equipment_matrix_rules.py</code></td><td>RCCONF_342.1, 342.2 и 278.1. Матрицы «блокировка — статус кулера» и «категория CDE — число дверей» лежат в JSON, расчёт — здесь.</td></tr>
+  <tr><td><code>material_rule_evaluator.py</code></td><td>Правила материала, которым мало общего валидатора: MARA, MAKT с фильтром описания RU, AUSP по ATINN BPP, локальные MVKE.</td></tr>
+  <tr><td><code>mvke_conformity_rules.py</code></td><td>Соответствие MVKE: каналы, BAN, иерархия, размер упаковки. Каждая функция — один код RPCONF_*.</td></tr>
+  <tr><td><code>reporting.py</code></td><td>Класс ExcelReportGenerator. Меню его не вызывает: живой отчёт собирает checker.</td></tr>
+  <tr><td><code>final_report.py</code></td><td>Сборка книги из уже посчитанных строк. Тоже запасной путь, не шаг меню F.</td></tr>
+</table>
+
+<h1>8. json files — правила и справочники</h1>
+<p>Эти файлы не заливаются в SQLite. Прогон читает их с диска. Менять справочник — значит менять допуск правила без переписывания цикла по строкам.</p>
+
+<h2>Сами правила</h2>
+<table>
+  <tr><th>Файл</th><th>Содержимое</th></tr>
+  <tr><td><code>rules.json</code></td><td>169 карточек клиента и оборудования. Ключи: KNA1, BUT000, AUSP_143, AUSP_604, AUSP_148, AUSP_151, DFKKBPTAXNUM1/2/3/5, KNVH, KNVV, KNB1, BUT0IS, KNVI, UKMBP_CMS, UKMBP_CMS_SGM, ZBUT0000P3VVI9, KNB5, KNVP, ADR2, ADRC, /LOT/GC_ADR, BUT051, BUT0BK, BUT050, ADR6, V_EQUI, JEST, AUSP_EQUIPMENT.</td></tr>
+  <tr><td><code>material_rules.json</code></td><td>64 карточки материала: MARA, MAKT, MARC, MVKE и ключ «AUSP 829.861». Этот ключ — корзина правил по характеристике BPP, а не имя папки с пробелом. Код ищет ATINN в дампе AUSP.</td></tr>
+  <tr><td><code>rule_owners.json</code></td><td>Код правила → ответственный в колонке сводки (Master Data, RTM_CCC, Dispatch_GEO и другие).</td></tr>
+  <tr><td><code>column_map.json</code></td><td>По каждой таблице: логическое имя и псевдоним выгрузки → колонка SAP.</td></tr>
+</table>
+
+<h2>Исключения</h2>
+<table>
+  <tr><th>Файл</th><th>Содержимое</th></tr>
+  <tr><td><code>conf_rule_exceptions.json</code></td><td>По коду правила: список values (например города RCCONF_22.4) или partners. Строка остаётся в оценке.</td></tr>
+  <tr><td><code>customer_partner_exceptions.json</code></td><td>Общий список партнёров отчёта по клиентам (группа 9038). Подмешивается ко всем RC* с колонкой партнёра. Имя организации в файл не входит: совпадает нормализованный номер.</td></tr>
+</table>
+
+<h2>Справочники соответствия</h2>
+<table>
+  <tr><th>Файл</th><th>Зачем отдельным файлом</th></tr>
+  <tr><td><code>conf_cac_tc_stc_mapping.json</code></td><td>Допустимые тройки кластер активности + канал + подканал. Комбинаций много, в коде их не держат.</td></tr>
+  <tr><td><code>conf_recon_accounts.json</code></td><td>Допустимые пары группа счетов и контрольный счёт.</td></tr>
+  <tr><td><code>conf_sales_group_office.json</code></td><td>Допустимые пары группа продаж и офис.</td></tr>
+  <tr><td><code>conf_planning_group_matrix.json</code></td><td>Матрица группы планирования.</td></tr>
+  <tr><td><code>conf_cg4_order_block_martix.json</code></td><td>Матрица блокировки заказа. В имени файла сохранено историческое martix.</td></tr>
+  <tr><td><code>conf_order_block_time.json</code></td><td>Сроки блокировки для правил «на дату».</td></tr>
+  <tr><td><code>conf_order_block_cooler_status.json</code></td><td>Блокировка заказа и статус кулера, правила 342.*</td></tr>
+  <tr><td><code>conf_cde_category_door_equivalent.json</code></td><td>Категория CDE и эквивалент дверей, правило 278.1.</td></tr>
+  <tr><td><code>conf_special_characters.json</code></td><td>Запрещённые символы адресных правил.</td></tr>
+  <tr><td><code>conf_tax_number_format.json</code></td><td>Шаблоны налогового номера.</td></tr>
+  <tr><td><code>conf_dfkkbptaxnum.json</code></td><td>Допуски по таблице налогового номера.</td></tr>
+  <tr><td><code>conf_ccaf_format.json</code></td><td>Формат CCAF, характеристика ATINN 143.</td></tr>
+  <tr><td><code>conf_ausp_atinn_mapping.json</code></td><td>Какое имя поля в правиле означает какой ATINN: 143 CCAF, 604 red outlet, 148 глобальный клиент, 151 торговое имя.</td></tr>
+  <tr><td><code>conf_zbut0000p_partner.json</code></td><td>Допуски по партнёру ZBUT0000P.</td></tr>
+  <tr><td><code>ausp_cabn_filter.json</code></td><td>Какие ATINN характеристики материала относятся к кластерам CL1 и CL2. Нужен правилам BPP и витрине продукта.</td></tr>
+  <tr><td><code>material_type_group_mapping.json</code></td><td>Пара MTART + MATKL и имя группы. В описании файла сказано, что это ручной справочник витрины, не таблица SAP.</td></tr>
+  <tr><td><code>plant_code_mapping.json</code></td><td>Первые две цифры завода WERKS → страна и кластер. Соединение с MARC делается в dm_product_plant.</td></tr>
+  <tr><td><code>plant_code_not_active.json</code></td><td>Коды заводов, которые из области материала выкидываются.</td></tr>
+  <tr><td><code>company_code_cluster_config.json</code></td><td>Кластер балансовой единицы.</td></tr>
+  <tr><td><code>knvp_sap_structure.json</code>, <code>knvv_sap_structure.json</code></td><td>Фиксированный порядок колонок этих выгрузок для sap_fixed_headers.</td></tr>
+</table>
+
+<h2>Логические витрины</h2>
+<p>Файлы <code>dm_customer_general.json</code>, <code>dm_customer_company.json</code>, <code>dm_customer_equipment.json</code>, <code>dm_product_general.json</code>, <code>dm_product_plant.json</code> описывают, из каких таблиц SAP собиралась бы витрина и какие фильтры на ней стоят (например KTOKD 9038 и набор блокировок для клиента). В базе таких таблиц нет. Текст в JSON — контракт для того, кто пишет фильтр в Python. Исполняют его модули <code>dm_*.py</code> и ветки checker. Поле <code>datamart_or_reference_table_used</code> в карточке правила ссылается на эти имена, а не на объект SQLite.</p>
+
+<h1>9. Заливка: edit_table и как она стыкуется с отчётом</h1>
+<p>Отчёт читает SQLite. Заливка — отдельный процесс. Её нет внутри <code>main.py</code>, чтобы длинная запись Excel не смешивалась с расчётом и чтобы можно было залить таблицы, не запуская все правила.</p>
+
+<div class="flow">
+  <div class="box"><b>Excel или CSV в db/</b><br>папка с именем таблицы, либо файл ИМЯ.xlsx и ИМЯ_1.xlsx</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>edit_table/add_table.py</b><br>меню 3 пишет все найденные таблицы. Повторная заливка заменяет таблицу целиком: снимок месяца, не дельта</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>db_месяц.db</b> рядом с main.py<br>AUSP клиентов и AUSP оборудования раскладываются по ATINN, потому что в SAP это одна таблица характеристик</div>
+  <div class="arrow">↓</div>
+  <div class="box"><b>python main.py</b> читает эту базу. Parquet строится при первом чтении таблицы в прогоне</div>
+</div>
+
+<table>
+  <tr><th>Файл</th><th>Зачем</th></tr>
+  <tr><td><code>edit_table/add_table.py</code></td><td>Основной загрузчик. Меню 1 и 2 — одна таблица, 3 — все, 4 — только клиентский AUSP из подпапок ATINN, 5 — показать сопоставление без записи, 6 — только AUSP_EQUIPMENT. Ультра-быстрый режим ослабляет журналирование SQLite на время записи. Дедупликация в конце по умолчанию включена: вопрос предлагает её пропустить, Enter оставляет включённой.</td></tr>
+  <tr><td><code>edit_table/add_table_to_DB.py</code></td><td>Тонкий запуск того же add_table.py: сначала проверка, что файл компилируется, затем тот же сценарий.</td></tr>
+  <tr><td><code>scripts/load_excel_by_rules.py</code></td><td>Тот же приём без меню: <code>--dry-run</code> показывает группы, без флага заливает, как пункт 3.</td></tr>
+  <tr><td><code>scripts/db_load_service.py</code></td><td>Локальный HTTP на 127.0.0.1:8765. Кладёт выгрузки в новый файл базы и не перезаписывает ни текущий файл из database.json, ни уже существующий db_*.db. Для ручного меню не нужен.</td></tr>
+  <tr><td><code>edit_table/drop_table.py</code></td><td>Удаление таблиц. По умолчанию только план, без удаления. Имена сверяются со sqlite_master, служебные sqlite_* не трогает. Рядом может снять parquet этой таблицы.</td></tr>
+  <tr><td><code>edit_table/view_bd.py</code></td><td>Просмотр базы из database.json: список, счётчик строк, превью, поиск.</td></tr>
+  <tr><td><code>edit_table/view_table.py</code></td><td>Превью одной таблицы.</td></tr>
+  <tr><td><code>scripts/view_table.py</code></td><td>То же без меню add_table: список, превью, поиск.</td></tr>
+  <tr><td><code>scripts/make_prev_month_folders.py</code></td><td>Пустые каталоги в <code>incoming/&lt;прошлый месяц&gt;</code> по именам таблиц из обоих JSON плюс T005, ZGLOBAL_CUSTOMER, ZTRADE_NAME. В db/ их не кладёт: загрузчик принял бы папку месяца за имя таблицы.</td></tr>
+  <tr><td><code>scripts/report_required_tables.py</code></td><td>Печатает, какие таблицы нужны правилам и какие зависимости checker подтянет сам. <code>--check-db</code> сверяет список с открытой базой.</td></tr>
+  <tr><td><code>scripts/count_empty_rows.py</code></td><td>Сколько полностью пустых строк в таблице. Та же логика, что empty_rows.py. Базу не меняет.</td></tr>
+</table>
+
+<h2>Выгрузки срезов, не шаг отчёта</h2>
+<p>Эти скрипты читают уже залитую базу и пишут Excel для разбора. Отчёт их не вызывает.</p>
+<table>
+  <tr><th>Файл</th><th>Что выгружает</th></tr>
+  <tr><td><code>scripts/export_adrc_by_partner.py</code></td><td>ADRC по номеру клиента через BUT020: в ADRC нет PARTNER, связь идёт ADDRNUMBER.</td></tr>
+  <tr><td><code>scripts/export_kna1_by_customers.py</code></td><td>Строки KNA1 по списку номеров.</td></tr>
+  <tr><td><code>scripts/export_knvp_sample.py</code></td><td>Срез KNVP, по умолчанию до 20 000 строк.</td></tr>
+  <tr><td><code>scripts/export_tables_by_149_error_customers.py</code></td><td>Полные строки таблиц по клиентам из файлов ошибок RCCOMP_149.1 и 149.2.</td></tr>
+  <tr><td><code>scripts/export_encoding_errors.py</code></td><td>Строки с испорченной кодировкой. Значения в базе не чинит, только показывает.</td></tr>
+</table>
+
+<h1>10. Файлы в корне, которые меню не вызывает</h1>
+<table>
+  <tr><th>Файл</th><th>Почему он ещё лежит</th></tr>
+  <tr><td><code>checker.py</code></td><td>Ранняя копия прогонщика. Рабочий код в <code>core/checker.py</code>. Меню этот файл не импортирует.</td></tr>
+  <tr><td><code>check.py</code></td><td>Отдельный прогон одного правила RCCOMP_103.1 по KATR1 и группе 9038. Удобен как узкая проверка, в полный отчёт не встроен.</td></tr>
+  <tr><td><code>__init__.py</code></td><td>Помечает папку пакетом. Запуск по-прежнему <code>python main.py</code> из этой папки.</td></tr>
+  <tr><td><code>push.bat</code></td><td>Вызов <code>push.ps1</code> рядом. К расчёту качества не относится.</td></tr>
+</table>
+
+<h1>11. Тесты</h1>
+<p>Тесты не участвуют в отчёте. Они фиксируют формулы, которые уже один раз разъехались бы при правке общего цикла. Запуск из папки программы, с путём к ней в <code>PYTHONPATH</code>, потому что у каталога <code>tests</code> нет своего <code>__init__.py</code>:</p>
+<pre>python -m unittest discover -s tests -p test_rule_exceptions.py -v</pre>
+<table>
+  <tr><th>Файл</th><th>Что держит</th></tr>
+  <tr><td><code>test_rule_exceptions.py</code></td><td>Город и партнёр остаются в оценке и считаются успешными. Глобальный список действует на другой RC* и не действует на RP*.</td></tr>
+  <tr><td><code>test_ru_tel_format.py</code></td><td>Формула длины и первой цифры телефона 39.5.</td></tr>
+  <tr><td><code>test_ru_geo_bounds.py</code></td><td>Прямоугольник России и прощение нулевой координаты у повторного клиента.</td></tr>
+  <tr><td><code>test_sap_fixed_headers.py</code></td><td>Подъём фиксированной шапки SAP.</td></tr>
+  <tr><td><code>test_material_rule_evaluator.py</code></td><td>Область MATNR, описание RU, локальные правила MVKE.</td></tr>
+  <tr><td><code>test_sqlite_safe.py</code></td><td>Порядок выбора файла базы.</td></tr>
+  <tr><td><code>test_encoding_diagnostics.py</code></td><td>Детектор mojibake.</td></tr>
+  <tr><td><code>test_drop_table.py</code></td><td>Удаление только названной таблицы и запрет чужих имён.</td></tr>
+</table>
+
+<h1>12. Командная строка main.py, если меню не нужно</h1>
+<p>Те же шаги, что меню, без вопросов. Имеет смысл в повторяемом запуске.</p>
+<pre>python main.py --report customer --all
+python main.py --report material --all
+python main.py --report all --all
+python main.py --table KNA1
+python main.py --only-rules RCCOMP_375.1,RCCONF_39.5
+python main.py --reference-date 2026-11-30
+python main.py --report customer --all --rebuild-parquet-cache
+python main.py --list</pre>
+<p><code>--all</code> без <code>--report</code> в интерактивном окне всё равно сначала спрашивает профиль, если запуск с клавиатуры. В неинтерактивном запуске без аргументов программа печатает эти примеры и выходит: так она не начинает полный прогон случайно из планировщика.</p>
+
+<p class="muted">Декабрь 2026. Описан конвейер в C:\Users\kitit\Desktop\new_dq\new_dqt. Имя базы в config/database.json на момент инструкции: db_november.db. Открывайте этот PDF просмотрщиком, не как текст в редакторе: внутри файла страницы сжаты, и в текстовом виде видны служебные байты PDF.</p>
+
+</body>
+</html>

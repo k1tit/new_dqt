@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Как получить отчёт DQ</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm 18mm 16mm; }
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 11pt;
+    line-height: 1.45;
+    color: #1a1a1a;
+    margin: 0;
+  }
+  h1 { font-size: 18pt; margin: 0 0 4px; letter-spacing: -0.2px; }
+  .lead { color: #444; margin: 0 0 16px; }
+  h2 {
+    font-size: 13pt;
+    margin: 18px 0 8px;
+    padding-bottom: 3px;
+    border-bottom: 1.5px solid #1f4e79;
+    page-break-after: avoid;
+  }
+  p { margin: 0 0 8px; }
+  ol, ul { margin: 4px 0 10px; padding-left: 22px; }
+  li { margin: 0 0 4px; }
+  code, .path {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 9.5pt;
+    background: #f3f6f9;
+    padding: 0 3px;
+    border-radius: 2px;
+  }
+  pre {
+    font-family: Consolas, "Cascadia Mono", monospace;
+    font-size: 9.5pt;
+    background: #f3f6f9;
+    border-left: 3px solid #1f4e79;
+    padding: 8px 10px;
+    margin: 6px 0 10px;
+    white-space: pre-wrap;
+    page-break-inside: avoid;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 6px 0 12px;
+    font-size: 10pt;
+    page-break-inside: avoid;
+  }
+  th, td { border: 1px solid #c5d0dc; padding: 5px 7px; vertical-align: top; text-align: left; }
+  th { background: #1f4e79; color: #fff; font-weight: 600; }
+  tr:nth-child(even) td { background: #f7fafc; }
+  .key {
+    display: inline-block;
+    min-width: 1.4em;
+    text-align: center;
+    font-family: Consolas, monospace;
+    font-weight: 700;
+    background: #1f4e79;
+    color: #fff;
+    padding: 0 6px;
+    border-radius: 3px;
+    font-size: 10pt;
+  }
+  .note {
+    background: #fff8e8;
+    border: 1px solid #e6d3a1;
+    padding: 8px 10px;
+    margin: 8px 0 12px;
+    page-break-inside: avoid;
+  }
+  .small { color: #555; font-size: 9.5pt; }
+</style>
+</head>
+<body>
+
+<h1>Как получить отчёт</h1>
+<p class="lead">Короткий путь: пустая база, выгрузки в папку, заливка, полный прогон. Все команды запускаются из корня инструмента.</p>
+
+<h2>1. Папка, из которой всё запускается</h2>
+<pre>c:\Users\kitit\Desktop\new_dq\new_dqt</pre>
+<p>В PowerShell:</p>
+<pre>cd c:\Users\kitit\Desktop\new_dq\new_dqt</pre>
+<p>Дальше <code>python ...</code> только из этой папки. Нужен Python 3.11 или 3.12. Если старт падает на отсутствующем модуле:</p>
+<pre>pip install -r requirements.txt</pre>
+
+<h2>2. Пустая база на новый месяц</h2>
+<p>Имя файла базы задаётся в <code>config\database.json</code>, поле <code>database</code>. Сейчас там <code>db_november.db</code>. Сам файл лежит в корне проекта, рядом с <code>main.py</code>, а не в папке выгрузок.</p>
+<pre>c:\Users\kitit\Desktop\new_dq\new_dqt\config\database.json
+c:\Users\kitit\Desktop\new_dq\new_dqt\db_november.db</pre>
+<p>Новый месяц — новое имя файла. Пример для декабря:</p>
+<ol>
+  <li>Закройте Excel и DB Browser, если этот <code>.db</code> открыт.</li>
+  <li>В <code>config\database.json</code> запишите <code>"database": "db_december.db"</code>.</li>
+  <li>Создайте пустой файл SQLite:</li>
+</ol>
+<pre>python -c "import sqlite3; sqlite3.connect('db_december.db').close()"</pre>
+<p>Появится <code>c:\Users\kitit\Desktop\new_dq\new_dqt\db_december.db</code>. Таблиц в нём ещё нет.</p>
+<div class="note">
+  <code>python main.py</code> ищет этот файл и останавливается, если его нет. Пустой файл программа откроет, отчёт при этом будет пустым: сначала заливка из папки <code>db</code>. Повторная заливка таблицы пересоздаёт только её. Остальные таблицы в том же файле остаются.
+</div>
+
+<h2>3. Куда класть выгрузки и в каком виде</h2>
+<p>Папка приёма:</p>
+<pre>c:\Users\kitit\Desktop\new_dq\new_dqt\db\</pre>
+<p>Форматы: <code>.xlsx</code>, <code>.xls</code>, <code>.csv</code>. Первая строка файла — технические имена колонок SAP (<code>KUNNR</code>, <code>PARTNER</code>, <code>MATNR</code> и так далее). Файлы сюда кладутся вручную: инструмент сам в SAP не ходит.</p>
+<table>
+  <tr><th>Как лежит файл</th><th>Какая таблица в базе</th></tr>
+  <tr><td><code>db\KNA1.xlsx</code></td><td>KNA1</td></tr>
+  <tr><td><code>db\KNA1\</code> и внутри несколько xlsx/csv</td><td>KNA1, файлы склеиваются</td></tr>
+  <tr><td><code>KNA1.xlsx</code>, <code>KNA1_1.xlsx</code>, <code>KNA1-2.xlsx</code>, <code>KNA1 (3).xlsx</code> прямо в <code>db\</code></td><td>одна таблица KNA1</td></tr>
+  <tr><td><code>db\AUSP\</code> с подпапками ATINN 143, 604, 148, 151</td><td>AUSP (клиенты)</td></tr>
+  <tr><td><code>db\AUSP_EQUIPMENT.xlsx</code> или папка <code>db\AUSP_EQUIPMENT\</code>, ATINN 24, 27, 30, 52</td><td>AUSP_EQUIPMENT</td></tr>
+</table>
+<p>Имя таблицы берётся из имени файла или папки. Суффикс куска выгрузки (<code>_1</code>, <code>-2</code>, <code> (3)</code>) отрезается.</p>
+
+<h2>4. Заливка. Что нажимать</h2>
+<pre>python edit_table\add_table.py</pre>
+<p>В шапке скрипт печатает корень проекта, путь к базе и папку выгрузок. Дальше меню.</p>
+<p>Все таблицы из <code>db\</code>:</p>
+<ol>
+  <li><span class="key">3</span> — залить все таблицы (подпапки и файлы в корне <code>db\</code>, включая AUSP и AUSP_EQUIPMENT).</li>
+  <li><span class="key">1</span> — быстрый метод. Пустой ввод тоже означает 1.</li>
+  <li><span class="key">n</span> — дедупликацию не пропускать. Пустой ввод тоже означает n.</li>
+</ol>
+<p>В конце строка «Загружено таблиц: N». Сообщение <code>database is locked</code> значит, что файл базы открыт в другой программе: закройте её и запустите заливку снова.</p>
+<table>
+  <tr><th>Клавиша</th><th>Когда</th></tr>
+  <tr><td><span class="key">1</span></td><td>Одна таблица, быстрый метод. Дальше выбрать имя из списка.</td></tr>
+  <tr><td><span class="key">2</span></td><td>Одна таблица, ультра-быстрый метод.</td></tr>
+  <tr><td><span class="key">4</span></td><td>Только клиентский AUSP из папок ATINN.</td></tr>
+  <tr><td><span class="key">5</span></td><td>Показать, какой файл в какую таблицу попадёт. В базу ничего не пишется.</td></tr>
+  <tr><td><span class="key">6</span></td><td>Только AUSP_EQUIPMENT.</td></tr>
+</table>
+<p>То же, что пункт 3, одной командой:</p>
+<pre>python scripts\load_excel_by_rules.py</pre>
+<p>Посмотреть список без записи: <code>python scripts\load_excel_by_rules.py --dry-run</code>.</p>
+
+<h2>5. Отчёт. Что нажимать</h2>
+<pre>python main.py</pre>
+<p>Сначала тип отчёта:</p>
+<table>
+  <tr><th>Клавиша</th><th>Что получится</th><th>Правила</th><th>Куда пишется</th></tr>
+  <tr><td><span class="key">C</span></td><td>Клиенты и оборудование. Пустой ввод тоже C.</td><td><code>json files\rules.json</code></td><td><code>quality_reports\</code></td></tr>
+  <tr><td><span class="key">M</span></td><td>Материалы</td><td><code>json files\material_rules.json</code></td><td><code>Material report\</code></td></tr>
+  <tr><td><span class="key">A</span></td><td>Оба отчёта подряд, одна база</td><td>оба файла</td><td>обе папки</td></tr>
+</table>
+<p>Полный прогон:</p>
+<ol>
+  <li><span class="key">F</span> — полная проверка всех таблиц текущего отчёта.</li>
+  <li><span class="key">y</span> — подтверждение.</li>
+  <li>Опорная дата снимка: <code>YYYY-MM-DD</code> или <code>ДД.ММ.ГГГГ</code>. Учитывается конец этого дня. <span class="key">Enter</span> — сегодняшние дата и время компьютера.</li>
+</ol>
+<div class="note">
+  Для архивной выгрузки дату лучше ввести. Правила «на дату» (например RCCONF_173.1) иначе считают срок от сегодняшнего дня, и цифры по ним разъедутся с датой снимка.
+</div>
+<p>Другие клавиши того же меню, если полный прогон не нужен: <span class="key">L</span> список таблиц в базе, <span class="key">1</span> таблица по номеру, <span class="key">N</span> таблица по имени, <span class="key">M</span> несколько номеров через пробел, <span class="key">R</span> сменить тип отчёта, <span class="key">Q</span> выход.</p>
+<p>Без меню:</p>
+<pre>python main.py --report customer --all --reference-date 2026-12-01
+python main.py --report material --all --reference-date 2026-12-01
+python main.py --report all --all --reference-date 2026-12-01</pre>
+
+<h2>6. Где лежит итог</h2>
+<p>В конце прогона консоль печатает полный путь. Стабильные копии, которые перезаписываются каждым полным прогоном:</p>
+<pre>c:\Users\kitit\Desktop\new_dq\new_dqt\quality_reports\quality_check_report.xlsx
+c:\Users\kitit\Desktop\new_dq\new_dqt\Material report\material_check_report.xlsx</pre>
+<p>Рядом остаётся файл именно этого запуска, его имя не затирается следующим прогоном:</p>
+<pre>quality_reports\quality_check_report_2026-12-14_22-30-00.xlsx
+Material report\material_check_report_2026-12-14_22-30-00.xlsx</pre>
+<p>В книге два листа: «Сводка проверок» и «Report». В сводке колонка «Файл ошибок» ведёт на детальный файл правила.</p>
+<p>Строки с ошибками по каждому правилу:</p>
+<pre>quality_reports\errors_2026-12-14_22-30-00\
+    RCCOMP_375.1_KNA1_errors_2026-12-14_22-30-00.xlsx
+
+Material report\errors_2026-12-14_22-30-00\
+    RPCONF_199.10_MARA_errors_2026-12-14_22-30-00.xlsx</pre>
+<p class="small">Имя папки и хвост файла — дата и время старта сохранения, вид <code>ГГГГ-ММ-ДД_ЧЧ-ММ-СС</code>. Открывать для работы удобнее стабильную копию без времени в имени: она всегда указывает на последний полный прогон.</p>
+
+</body>
+</html>

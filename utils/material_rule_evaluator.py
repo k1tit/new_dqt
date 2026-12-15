@@ -131,6 +131,134 @@ ERROR_DESCRIPTIONS = {
     'RPCONF_149.12': 'KTGRM must be 35 for MTART ZSF when VKORG is not 3600 and MATKL is not 1110000.',
 }
 
+SMALL_SCOPE_MAX_ROWS = 100
+
+_SCOPE_FUNNEL = (
+    ('input', 'на входе правила'),
+    ('after_plant_scope', 'заводы 36*/38*/39*'),
+    ('after_basic_scope', 'базовый заводской срез'),
+    ('description_matched', 'есть описание'),
+    ('after_ru', 'RU отдельным словом в описании'),
+    ('after_abp', 'описание без ABP'),
+    ('bpp_rows', 'строки BPP'),
+)
+
+_SYRUP_SCOPE = (
+    'сиропы ZRW с группой 1001004, 1001022 или 1001024, '
+    'либо ZSF с упаковкой ZSY и группой 1001009'
+)
+
+SCOPE_IN_WORDS = {
+    'RPCONF_166.1': 'ZFG/ZFGS, MEINS и MTPOS_MARA заполнены, MTPOS_MARA не ZFGD/ZCVI/ZCVP/ZSNK.',
+    'RPCONF_196.10': 'ZNVL или ZKIT, MTPOS_MARA заполнен.',
+    'RPCONF_196.11': 'ZSV, MTPOS_MARA заполнен.',
+    'RPCONF_196.12': 'ZSTL, MTPOS_MARA заполнен.',
+    'RPCONF_253.4': 'ZFGC, MATKL заполнен.',
+    'RPCONF_265.1': 'готовая продукция, MHDRZ заполнен.',
+    'RPCONF_371.1': 'ZFG/ZFGS/ZFGC/ZFGM/ZFGA/ZNVM, GEWEI заполнен.',
+    'RPCONF_225.4': 'материалы с английским описанием MAKTX.',
+    'RPCONF_225.5': 'материалы с английским описанием MAKTX.',
+    'RPCONF_53.1': 'готовая продукция ZFG* с кодом BPP в AUSP, без пустого ATWRT и без ZZZZZZZZZZ.',
+    'RPCONF_160.4': 'ZNVM, MTVFP заполнен.',
+    'RPCONF_284.1': 'готовая и полуготовая продукция, DISMM заполнен.',
+    'RPCONF_284.2': 'ZSPS, DISMM заполнен.',
+    'RPCOMP_148.1': 'ZFG/ZFGS/ZFGC/ZNVM, MMSTA не 99, 98 и не 97, описание без ABP.',
+    'RPCOMP_284.1': 'перечисленные типы материалов, в описании RU отдельным словом и нет ABP.',
+    'RPCOMP_288.1': 'перечисленные типы материалов, в описании RU отдельным словом и нет ABP.',
+    'RPCOMP_149.1': 'перечисленные типы, сбытовая не 0001, группа материалов не 1110000.',
+    'RPCOMP_153.1': 'ZFG* на сбытовой 0001 и канале 01, иерархия в скоупе правила.',
+    'RPCOMP_199.1': 'тип материала не ZCDS.',
+    'RPCOMP_252.1': 'ZFG* на сбытовой 0001 и канале 01, иерархия в скоупе правила.',
+    'RPCOMP_262.1': 'готовая продукция, а также ZSF/ZNVL с группой 1001009 или 1003012.',
+    'RPCOMP_263.1': 'готовая продукция, а также ZSF/ZNVL с группой 1003012.',
+    'RPCOMP_264.1': 'готовая продукция.',
+    'RPCOMP_290.1': 'готовая продукция, ZRW и ZSF.',
+    'RPCOMP_30.1': 'готовая продукция, сиропы и сырьё, для которых бренд обязателен.',
+    'RPCOMP_65.1': 'готовая продукция, сиропы и сырьё, для которых вкус обязателен.',
+    'RPCOMP_30.2': 'ZMM и группа 1003004.',
+    'RPCOMP_30.7': 'ZMM и группа 1003003.',
+    'RPCONF_149.8': 'ZSPS, сбытовая не 0001, группа материалов заполнена и не 1110000.',
+    'RPCONF_149.9': 'ZRW и ZST, сбытовая не 0001, каналы 01 и 04.',
+    'RPCONF_149.10': 'ZRW, сбытовая не 0001, группа материалов заполнена и не 1110000.',
+    'RPCONF_149.11': 'ZSF, сбытовая 3600, группа материалов заполнена и не 1110000.',
+    'RPCONF_149.12': 'ZSF, сбытовая не 3600, группа материалов заполнена и не 1110000.',
+    'RPCONF_199.6': 'ZNVM, MTPOS заполнен.',
+    'RPCONF_199.7': 'ZSV, MTPOS заполнен.',
+    'RPCONF_199.8': 'ZSTL, MTPOS заполнен.',
+    'RPCONF_199.9': 'ZSPS, канал 02 или 04, MTPOS заполнен.',
+    'RPCONF_199.10': 'ZFG, ZFGS или ZFGC, MTPOS заполнен.',
+    'RPCONF_199.11': 'ZRW или ZSF, MTPOS заполнен.',
+    'RPCONF_282.2': 'готовая продукция ZFG*, в английском описании есть (C).',
+    'RPCONF_282.3': 'готовая продукция, бренд CIJ и размер упаковки 450, флаг PRAT3.',
+    'RPCONF_282.4': 'готовая продукция, бренд CIJ и размер упаковки 450, флаг PRAT2.',
+    'RPCONF_282.5': 'готовая продукция в российской базовой иерархии и заданных размерах упаковки.',
+    'RPCONF_282.6': 'готовая продукция в российской базовой иерархии и расширенном списке размеров упаковки.',
+    'RPCONF_290.1': 'ZSF или ZSFT, PRODH заполнен.',
+    'RPCONF_153.2': 'ZFG* на сбытовой 0001 и канале 01, иерархия и размер упаковки в кейсах 749 мл/г.',
+    'RPCONF_153.3': 'ZFG* на сбытовой 0001 и канале 01, иерархия и размер упаковки в кейсах 750 мл.',
+    'RPCONF_153.4': 'ZFG* на сбытовой 0001 и канале 01, иерархия в кейсах 999 мл/г, кофе или бренда.',
+    'RPCONF_252.1': 'ZFG* на сбытовой 0001 и канале 01, строка попала в один из кейсов KONDM.',
+    'RPCONF_262.3': f'{_SYRUP_SCOPE}; тип упаковки и PRODH заполнены, пара одна на материал по всем сбытовым.',
+    'RPCONF_262.5': 'готовая продукция ZFG*, тип упаковки заполнен, иерархия не в списке исключений.',
+    'RPCONF_262.6': 'готовая продукция на сбытовой 0001 и канале 01, у материала заполнен BAN.',
+    'RPCONF_263.2': f'{_SYRUP_SCOPE}; размер упаковки и PRODH заполнены, пара одна на материал по всем сбытовым.',
+    'RPCONF_263.5': 'готовая продукция на сбытовой 0001 и канале 01, размер есть в GROES или VOLUM.',
+    'RPCONF_263.6': 'готовая продукция на сбытовой 0001 и канале 01, у материала заполнен BAN.',
+    'RPCONF_264.6': 'готовая продукция на сбытовой 0001 и канале 01, у материала заполнен BAN.',
+    'RPCONF_290.3': 'PRODH заполнен и не в списке исключённых иерархий, сбытовая заполнена.',
+    'RPCONF_290.4': 'PRODH заполнен, у материала заполнен BAN на той же сбытовой и канале.',
+    'RPCONF_30.3': (
+        f'{_SYRUP_SCOPE}; строка вне сбытовой 0001, бренд и полный PRODH заполнены, '
+        'у материала есть эталон этой пары на 0001.'
+    ),
+    'RPCONF_30.4': 'готовая продукция на сбытовой 0001 и канале 01, бренд заполнен, у материала заполнен BAN.',
+    'RPCONF_30.5': 'готовая продукция вне сбытовой 0001, бренд и уровень L4 иерархии заполнены, эталон есть на 0001.',
+    'RPCONF_30.6': 'готовая продукция вне сбытовой 0001 с кодом BPP, бренд заполнен, эталон есть на 0001.',
+    'RPCONF_65.2': (
+        f'{_SYRUP_SCOPE}; вкус и PRODH заполнены. '
+        'В скоуп входят все сбытовые материала, сверки с 0001 нет.'
+    ),
+    'RPCONF_65.3': 'готовая продукция на сбытовой 0001 и канале 01, вкус заполнен, у материала заполнен BAN.',
+}
+
+
+def _scope_count(value) -> Optional[int]:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def format_small_scope_comment(rule_code, stats, skip_reason: str = '') -> str:
+    stats = stats or {}
+    evaluated = _scope_count(stats.get('evaluated'))
+    if evaluated is None or evaluated > SMALL_SCOPE_MAX_ROWS:
+        return ''
+    steps = []
+    for key, label in _SCOPE_FUNNEL:
+        count = _scope_count(stats.get(key)) if key in stats else None
+        if count is None:
+            continue
+        steps.append(f"{count:,}".replace(',', ' ') + ' ' + label)
+    head = f"В итоговом скоупе {evaluated:,} строк.".replace(',', ' ')
+    funnel = f" Воронка: {' → '.join(steps)}." if steps else ''
+    why = SCOPE_IN_WORDS.get(str(rule_code or '').strip().upper(), '')
+    reason = f' Условие скоупа: {why}' if why else ''
+    extras = []
+    for key, label in (
+        ('skipped_empty_mtvfp', 'пустой MTVFP вне скоупа'),
+        ('skipped_empty_dismm', 'пустой DISMM вне скоупа'),
+    ):
+        count = _scope_count(stats.get(key)) if key in stats else None
+        if count:
+            extras.append(f"{count:,}".replace(',', ' ') + ' ' + label)
+    extra = (' ' + ', '.join(extras) + '.') if extras else ''
+    skip = ''
+    detail = str(skip_reason or '').strip()
+    if evaluated == 0 and detail and detail not in reason:
+        skip = ' ' + detail
+    return f'{head}{funnel}{reason}{extra}{skip}'.strip()
+
 
 def find_col(df: pd.DataFrame, names: Sequence[str]) -> Optional[str]:
     if df is None or df.empty:

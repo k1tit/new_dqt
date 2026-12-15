@@ -7,6 +7,7 @@ import unittest
 import pandas as pd
 
 from utils.material_rule_evaluator import (
+    format_small_scope_comment,
     evaluate_rpcomp_30_2,
     evaluate_rpcomp_30_7,
     evaluate_rpconf_149_10,
@@ -1235,6 +1236,33 @@ class LocalMvkeRuleTests(unittest.TestCase):
         self.assertEqual([True], list(zsf_c1['ok_mask']))
         self.assertEqual(['40'], list(zsf_35['df']['MATNR']))
         self.assertEqual([True], list(zsf_35['ok_mask']))
+
+
+class SmallScopeCommentTests(unittest.TestCase):
+    def test_small_scope_names_the_rule_condition_and_the_funnel(self):
+        stats = {'input': 228306, 'after_ru': 2140, 'after_abp': 2140, 'evaluated': 13}
+        brand = format_small_scope_comment('RPCONF_30.3', stats)
+        flavour = format_small_scope_comment('RPCONF_65.2', {**stats, 'evaluated': 35})
+        wide = format_small_scope_comment('RPCONF_30.3', {**stats, 'evaluated': 737})
+        self.assertIn('13', brand)
+        self.assertIn('228 306', brand)
+        self.assertIn('2 140', brand)
+        self.assertIn('вне сбытовой 0001', brand)
+        self.assertIn('35', flavour)
+        self.assertIn('сверки с 0001 нет', flavour)
+        self.assertNotIn('вне сбытовой 0001', flavour)
+        self.assertNotIn('сверки с 0001 нет', brand)
+        self.assertEqual('', wide)
+
+    def test_empty_scope_keeps_the_skip_reason(self):
+        text = format_small_scope_comment(
+            'RPCONF_65.3',
+            {'input': 228306, 'after_ru': 2140, 'after_abp': 2140, 'evaluated': 0},
+            'RPCONF_65.3: нет строк с BAN на той же сбытовой организации и канале',
+        )
+        self.assertIn('0', text)
+        self.assertIn('BAN', text)
+        self.assertIn('0001', text)
 
 
 if __name__ == '__main__':
