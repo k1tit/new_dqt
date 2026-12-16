@@ -196,22 +196,32 @@ def _sql_ident(name: str) -> str:
 
 def _dedup_table_in_db(conn, table_name):
     escaped = _sql_ident(table_name)
+    tmp_name = f'{table_name}_dedup_tmp'
+    old_name = f'{table_name}_dedup_old'
+    tmp = _sql_ident(tmp_name)
+    old = _sql_ident(old_name)
     cursor = conn.cursor()
     cursor.execute(f'SELECT COUNT(*) FROM {escaped}')
     before = cursor.fetchone()[0]
     if before == 0:
         return (before, 0, 0)
-    tmp = _sql_ident(f'{table_name}_dedup_tmp')
+    print(f'  Дедупликация {table_name}: {before:,} строк...', flush=True)
+    cursor.execute(f'DROP TABLE IF EXISTS {tmp}')
     cursor.execute(f'CREATE TABLE {tmp} AS SELECT DISTINCT * FROM {escaped}')
     cursor.execute(f'SELECT COUNT(*) FROM {tmp}')
     after = cursor.fetchone()[0]
     removed = before - after
-    if removed == 0:
+    if removed <= 0:
         cursor.execute(f'DROP TABLE {tmp}')
         return (before, after, 0)
-    cursor.execute(f'DELETE FROM {escaped}')
-    cursor.execute(f'INSERT INTO {escaped} SELECT * FROM {tmp}')
-    cursor.execute(f'DROP TABLE {tmp}')
+    cursor.execute(f'ALTER TABLE {escaped} RENAME TO {old}')
+    try:
+        cursor.execute(f'ALTER TABLE {tmp} RENAME TO {escaped}')
+    except Exception:
+        cursor.execute(f'ALTER TABLE {old} RENAME TO {escaped}')
+        cursor.execute(f'DROP TABLE IF EXISTS {tmp}')
+        raise
+    cursor.execute(f'DROP TABLE {old}')
     return (before, after, removed)
 
 def _sanitize_header_cell(value) -> str:
@@ -502,7 +512,7 @@ def merge_and_load_ausp_from_atinn_folders(db_path=None, ausp_folder=None, skip_
     folders = []
     if ausp_folder:
         folders.append(ausp_folder)
-                else:
+    else:
         p = resolve_ausp_data_folder()
         if p:
             folders.append(p)
@@ -1373,7 +1383,7 @@ def collect_db_load_groups(base_folder=None, rules_path=None) -> dict:
 
     # 1) Подпапки db/ИМЯ_ТАБЛИЦЫ (как раньше)
     for name in sorted(os.listdir(base_abs)):
-            path = os.path.join(base_abs, name)
+        path = os.path.join(base_abs, name)
         if not os.path.isdir(path) or name.startswith('.') or name == '__pycache__':
             continue
         name_u = str(name).strip().upper()

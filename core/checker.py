@@ -2870,6 +2870,67 @@ class FastDataQualityChecker:
         rest2 = [c for c in rest if c not in extra_lu]
         return error_df[front + extra_lu + rest2].copy()
 
+    def _shrink_material_result_for_duplicate_errors(self, rule_code, table_name, removed):
+        if self.load_profile != 'material' or not removed:
+            return
+        code = str(rule_code or '').strip().upper()
+        table = str(table_name or '').strip().upper()
+        with self._results_lock:
+            for existing in self.results:
+                if str(existing.get('rule_code') or '').strip().upper() != code:
+                    continue
+                if str(existing.get('table_name') or '').strip().upper() != table:
+                    continue
+                failed = max(0, int(existing.get('failed') or 0) - int(removed))
+                total = max(failed, int(existing.get('total_records') or 0) - int(removed))
+                passed = total - failed
+                rate = round(passed / total * 100, 2) if total else 0
+                suspicious = self._check_if_suspicious(rule_code, failed, total)
+                if total == 0:
+                    status, color = ('ОШИБКА ВЫПОЛНЕНИЯ', 'red')
+                elif failed == 0:
+                    status, color = ('УСПЕШНО', 'green')
+                elif suspicious:
+                    status = 'МАССОВЫЕ ОШИБКИ' if failed > self.MAX_ERRORS_TO_SAVE else 'ПОДОЗРИТЕЛЬНО'
+                    color = 'orange'
+                else:
+                    status, color = ('ОШИБКИ', 'red')
+                old = str(existing.get('comments') or '')
+                marker = 'В итоговом скоупе'
+                scope = old[old.index(marker):].strip() if marker in old else ''
+                comments = ''
+                if suspicious and total > 0:
+                    comments = f'ПОДОЗРИТЕЛЬНО: {failed / total * 100:.1f}% ДАННЫХ С ОШИБКАМИ - ПРОВЕРИТЬ ЛОГИКУ ПРАВИЛА'
+                if scope:
+                    comments = f'{comments} {scope}'.strip() if comments else scope
+                existing['failed'] = failed
+                existing['passed'] = passed
+                existing['total_records'] = total
+                existing['total_evaluated'] = total
+                existing['success_rate_%'] = rate
+                existing['status'] = status
+                existing['status_color'] = color
+                existing['comments'] = comments
+                return
+
+    def _drop_material_duplicate_error_rows(self, rule_code, table_name, error_df, error_count, total_rows, is_suspicious):
+        if self.load_profile != 'material' or error_df is None or error_df.empty:
+            return error_df, error_count, total_rows, is_suspicious
+        before = len(error_df)
+        error_df = error_df.drop_duplicates()
+        removed = before - len(error_df)
+        if not removed:
+            return error_df, error_count, total_rows, is_suspicious
+        print(
+            f'      [INFO] {rule_code} ({table_name}): из ошибочных строк убрано полных дубликатов {removed:,} (осталось {len(error_df):,})',
+            flush=True,
+        )
+        error_count = len(error_df)
+        total_rows = max(int(error_count), int(total_rows) - removed)
+        is_suspicious = self._check_if_suspicious(rule_code, error_count, total_rows)
+        self._shrink_material_result_for_duplicate_errors(rule_code, table_name, removed)
+        return error_df, error_count, total_rows, is_suspicious
+
     def _save_rule_error_with_limit(self, rule_code, table_name, error_df, error_count, is_suspicious, total_rows):
         """Сохраняет строки с ошибками. Для ADR2 лимит на число строк снят."""
         if error_df is None or error_df.empty:
@@ -2997,6 +3058,11 @@ class FastDataQualityChecker:
                     )
                 except Exception:
                     pass
+        error_df, error_count, total_rows, is_suspicious = self._drop_material_duplicate_error_rows(
+            rule_code, table_name, error_df, error_count, total_rows, is_suspicious
+        )
+        if error_df is None or error_df.empty:
+            return
         key = f'{rule_code}_{table_name}'
         limit_errors = self._error_save_limit(rule_code, table_name)
         unlimited = limit_errors is None
@@ -3043,6 +3109,20 @@ class FastDataQualityChecker:
                 if drop.any():
                     combined_df = combined_df.loc[~drop].copy()
                     total_combined = len(combined_df)
+            if self.load_profile == 'material' and combined_df is not None and not combined_df.empty:
+                before_combined = len(combined_df)
+                combined_df = combined_df.drop_duplicates()
+                removed_combined = before_combined - len(combined_df)
+                if removed_combined:
+                    print(
+                        f'      [INFO] {rule_code} ({table_name}): из ошибочных строк убрано полных дубликатов {removed_combined:,} (осталось {len(combined_df):,})',
+                        flush=True,
+                    )
+                    total_combined = len(combined_df)
+                    total_error_count = max(0, int(total_error_count) - removed_combined)
+                    total_rows = max(int(total_error_count), int(total_rows) - removed_combined)
+                    is_suspicious = self._check_if_suspicious(rule_code, total_error_count, total_rows)
+                    self._shrink_material_result_for_duplicate_errors(rule_code, table_name, removed_combined)
             if (not unlimited) and total_combined > limit_errors:
                 combined_df = combined_df.head(limit_errors)
                 is_truncated = True
