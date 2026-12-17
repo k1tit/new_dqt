@@ -1,8 +1,7 @@
-"""Те же MVGR2 и LOOKUP_MATERIAL_GROUP, но из сырых Excel, не из SQLite.
+"""MVGR2 из сырых Excel MVKE по номеру материала.
 
-MVKE: C:\\Users\\rf137274\\Desktop\\new_dqt\\db\\MVKE
-Группа материалов: MARA.MATKL из соседней папки db\\MARA.
-Чтение как при заливке: у первого файла шапка, у следующих первая строка — повтор шапки.
+Папка: C:\\Users\\rf137274\\Desktop\\new_dqt\\db\\MVKE
+Колонки: MATNR, MVGR2. MARA не читается.
 """
 
 import argparse
@@ -20,7 +19,7 @@ _SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 
-from mvke_mvgr2_by_group import DEFAULT_GROUP, DEFAULT_OUTPUT_DIR, build_mvgr2
+from mvke_mvgr2_by_group import DEFAULT_OUTPUT_DIR, build_mvgr2, _matnr
 from utils.material_rule_evaluator import find_col
 
 DEFAULT_MVKE_DIR = r'C:\Users\rf137274\Desktop\new_dqt\db\MVKE'
@@ -103,29 +102,26 @@ def read_folder(folder: str, names: tuple[str, ...]) -> pd.DataFrame:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description='MVGR2 из сырых Excel MVKE для группы материалов')
+    parser = argparse.ArgumentParser(description='MVGR2 из сырых Excel MVKE по номеру материала')
     parser.add_argument('--mvke', default=DEFAULT_MVKE_DIR)
-    parser.add_argument('--mara', default=None)
-    parser.add_argument('--group', default=DEFAULT_GROUP)
+    parser.add_argument('--matnr', default=None)
     parser.add_argument('--out', default=None)
     args = parser.parse_args()
-    mara_dir = args.mara or os.path.join(os.path.dirname(os.path.abspath(args.mvke)), 'MARA')
     print(f'MVKE: {args.mvke}')
-    print(f'MARA: {mara_dir}')
-    print(f'Группа: {args.group}')
     mvke = read_folder(args.mvke, ('MATNR', 'MVGR2'))
-    mara = read_folder(mara_dir, ('MATNR', 'MATKL'))
-    summary, note = build_mvgr2(mvke, mara, args.group)
+    summary, note = build_mvgr2(mvke, args.matnr)
     print(note)
-    print(f'Уникальных значений MVGR2: {len(summary)}')
-    if summary.empty:
-        print('Строк нет')
-    else:
-        for value in summary['MVGR2'].tolist():
-            print(repr(value) if value else "''")
+    print(f'Уникальных пар MATNR + MVGR2: {len(summary)}')
+    if args.matnr:
+        if summary.empty:
+            print('Строк нет')
+        else:
+            for value in summary['MVGR2'].tolist():
+                print(repr(value) if value else "''")
     os.makedirs(DEFAULT_OUTPUT_DIR, exist_ok=True)
     stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-    out = args.out or os.path.join(DEFAULT_OUTPUT_DIR, f'mvke_mvgr2_excel_{args.group}_{stamp}.csv')
+    suffix = _matnr(pd.Series([args.matnr])).iloc[0] if args.matnr else 'all'
+    out = args.out or os.path.join(DEFAULT_OUTPUT_DIR, f'mvke_mvgr2_excel_{suffix}_{stamp}.csv')
     summary.to_csv(out, index=False, encoding='utf-8-sig')
     print(f'Файл: {out}')
 
