@@ -9,6 +9,7 @@ import argparse
 import os
 import sys
 from datetime import datetime
+from glob import glob
 
 import pandas as pd
 
@@ -19,11 +20,35 @@ _SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPTS not in sys.path:
     sys.path.insert(0, _SCRIPTS)
 
-from edit_table.add_table import _list_data_files, _read_data_file
 from mvke_mvgr2_by_group import DEFAULT_GROUP, DEFAULT_OUTPUT_DIR, build_mvgr2
 from utils.material_rule_evaluator import find_col
 
 DEFAULT_MVKE_DIR = r'C:\Users\rf137274\Desktop\new_dqt\db\MVKE'
+
+
+def _list_data_files(folder: str) -> list[str]:
+    files = []
+    for pattern in ('*.xlsx', '*.xls', '*.csv'):
+        files.extend(glob(os.path.join(folder, pattern)))
+    return sorted(path for path in files if not os.path.basename(path).startswith('~$'))
+
+
+def _read_data_file(file_path: str, header=0) -> pd.DataFrame:
+    hdr = 0 if header == 0 else None
+    ext = os.path.splitext(file_path)[1].lower()
+    if ext == '.csv':
+        frame = pd.read_csv(
+            file_path,
+            dtype=str,
+            header=hdr,
+            keep_default_na=False,
+            encoding='utf-8-sig',
+            sep=None,
+            engine='python',
+        )
+    else:
+        frame = pd.read_excel(file_path, dtype=str, header=hdr)
+    return frame.fillna('').astype(str)
 
 
 def _assign_columns(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
