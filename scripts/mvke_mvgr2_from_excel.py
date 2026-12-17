@@ -50,6 +50,60 @@ def _read_data_file(file_path: str, header=0) -> pd.DataFrame:
     return frame.fillna('').astype(str)
 
 
+MATNR_NAMES = ('MATNR', 'MATERIAL', 'MATERIALNUMBER', 'material_code', 'MATERIAL_CODE')
+MVGR2_NAMES = ('MVGR2', 'flavour_code', 'FLAVOR', 'FLAVOUR')
+
+
+def _token(value) -> str:
+    text = str(value or '').strip().upper()
+    for char in (' ', '_', '.', '/', '\\', '-'):
+        text = text.replace(char, '')
+    return text
+
+
+def _unique_columns(values) -> list[str]:
+    seen: dict[str, int] = {}
+    out = []
+    for raw in values:
+        base = str(raw).strip() or 'col'
+        key = _token(base)
+        n = seen.get(key, 0)
+        seen[key] = n + 1
+        out.append(base if n == 0 else f'{base}_{n}')
+    return out
+
+
+def _header_index(raw: pd.DataFrame) -> int | None:
+    wanted = {_token(name) for name in MATNR_NAMES}
+    limit = min(8, len(raw))
+    for index in range(limit):
+        tokens = {_token(value) for value in raw.iloc[index].tolist()}
+        if tokens & wanted:
+            return index
+    return None
+
+
+def _frame_from_raw(raw: pd.DataFrame, fallback_columns: list[str] | None):
+    if raw is None or raw.empty:
+        return pd.DataFrame(), fallback_columns
+    index = _header_index(raw)
+    if index is not None:
+        columns = _unique_columns(raw.iloc[index].tolist())
+        body = raw.iloc[index + 1:].copy()
+        body.columns = columns
+        body.reset_index(drop=True, inplace=True)
+        return body, columns
+    if fallback_columns:
+        body = _assign_columns(raw.copy(), fallback_columns)
+        return body, fallback_columns
+    columns = _unique_columns(raw.iloc[0].tolist())
+    body = raw.iloc[1:].copy()
+    body.columns = columns
+    body.reset_index(drop=True, inplace=True)
+    print('  шапки MATNR нет, первая строка принята за заголовок')
+    return body, columns
+
+
 def _assign_columns(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     if len(df.columns) == len(columns):
         df.columns = columns
@@ -60,18 +114,18 @@ def _assign_columns(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
     return df
 
 
-def _keep(df: pd.DataFrame, names: tuple[str, ...]) -> pd.DataFrame:
-    found = []
-    for name in names:
-        column = find_col(df, (name,))
-        if column and column not in found:
-            found.append(column)
-    if len(found) != len(names):
-        raise SystemExit(f'В файле нет колонок {names}. Есть: {list(df.columns)[:12]}')
-    return df[found].copy()
+def _keep(df: pd.DataFrame) -> pd.DataFrame:
+    matnr_col = find_col(df, MATNR_NAMES)
+    mvgr2_col = find_col(df, MVGR2_NAMES)
+    if not matnr_col or not mvgr2_col:
+        sample = ', '.join(str(col) for col in list(df.columns)[:12])
+        raise SystemExit(f'В файле нет номера материала или MVGR2. Есть: {sample}')
+    out = df[[matnr_col, mvgr2_col]].copy()
+    out.columns = ['MATNR', 'MVGR2']
+    return out
 
 
-def read_folder(folder: str, names: tuple[str, ...]) -> pd.DataFrame:
+def read_folder(folder: str) -> pd.DataFrame:
     if not os.path.isdir(folder):
         raise SystemExit(f'Нет папки {folder}')
     files = _list_data_files(folder)
@@ -82,18 +136,12 @@ def read_folder(folder: str, names: tuple[str, ...]) -> pd.DataFrame:
     for index, path in enumerate(files, 1):
         size_mb = os.path.getsize(path) / (1024 * 1024)
         print(f'Файл {index}/{len(files)}: {os.path.basename(path)} ({size_mb:.1f} MB)')
-        if index == 1:
-            frame = _read_data_file(path, header=0)
-            header = list(frame.columns)
-        else:
-            frame = _read_data_file(path, header=None)
-            if len(frame) > 0:
-                frame = frame.iloc[1:].reset_index(drop=True)
-            frame = _assign_columns(frame, header)
+        raw = _read_data_file(path, header=None)
+        frame, header = _frame_from_raw(raw, header)
         if frame.empty:
             print('  пустой, пропуск')
             continue
-        part = _keep(frame, names)
+        part = _keep(frame)
         print(f'  строк: {len(part):,}')
         frames.append(part)
     if not frames:
@@ -108,7 +156,7 @@ def main() -> None:
     parser.add_argument('--out', default=None)
     args = parser.parse_args()
     print(f'MVKE: {args.mvke}')
-    mvke = read_folder(args.mvke, ('MATNR', 'MVGR2'))
+    mvke = read_folder(args.mvke)
     summary, note = build_mvgr2(mvke, args.matnr)
     print(note)
     print(f'Уникальных пар MATNR + MVGR2: {len(summary)}')

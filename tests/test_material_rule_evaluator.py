@@ -7,6 +7,7 @@ import unittest
 import pandas as pd
 
 from utils.material_rule_evaluator import (
+    _matnr,
     format_small_scope_comment,
     evaluate_rpcomp_30_2,
     evaluate_rpcomp_30_7,
@@ -38,6 +39,12 @@ from utils.material_rule_evaluator import (
     filter_frame_to_marc_matnrs,
     marc_matnr_key_set,
 )
+
+
+class MaterialNumberTests(unittest.TestCase):
+    def test_matnr_drops_leading_zeros_with_or_without_inner_space(self):
+        raw = pd.Series(['000000000 10073800', '00000000012049459', '15007740', '000000000010073800'])
+        self.assertEqual(['10073800', '12049459', '15007740', '10073800'], list(_matnr(raw)))
 
 
 class MaterialRuleEvaluatorTests(unittest.TestCase):

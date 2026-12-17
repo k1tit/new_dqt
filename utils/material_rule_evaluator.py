@@ -301,7 +301,11 @@ def _atinn_codes(series: pd.Series) -> pd.Series:
 
 
 def _matnr(series: pd.Series) -> pd.Series:
-    return _codes(series).str.lstrip('0').replace('', '0')
+    text = _codes(series)
+    compact = text.str.replace(r'\s+', '', regex=True)
+    numeric = compact.str.fullmatch(r'\d+').fillna(False)
+    text = text.where(~numeric, compact)
+    return text.str.lstrip('0').replace('', '0')
 
 
 def _empty_result(reason: str, stats: Optional[dict] = None) -> dict:
