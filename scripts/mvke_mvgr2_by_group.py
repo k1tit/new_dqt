@@ -33,7 +33,14 @@ def _read_table(conn, name: str) -> pd.DataFrame:
     return pd.read_sql_query(f'SELECT * FROM "{row[0]}"', conn)
 
 
-def build_mvgr2(mvke: pd.DataFrame, mara: pd.DataFrame, material_group: str) -> pd.DataFrame:
+def _loose_code(series: pd.Series) -> pd.Series:
+    text = _codes(series)
+    numeric = text.str.fullmatch(r'\d+').fillna(False)
+    stripped = text.str.lstrip('0').replace('', '0')
+    return text.where(~numeric, stripped)
+
+
+def build_mvgr2(mvke: pd.DataFrame, mara: pd.DataFrame, material_group: str) -> tuple[pd.DataFrame, str]:
     matnr_col = find_col(mvke, ('MATNR', 'material_code', 'MATERIAL'))
     mvgr2_col = find_col(mvke, ('MVGR2', 'flavour_code'))
     if not matnr_col or not mvgr2_col:
@@ -48,21 +55,39 @@ def build_mvgr2(mvke: pd.DataFrame, mara: pd.DataFrame, material_group: str) -> 
     if not groups:
         raise SystemExit('MARA.MATKL найден, но значения группы пустые')
 
-    wanted = _codes(pd.Series([material_group])).iloc[0]
+    wanted = _loose_code(pd.Series([material_group])).iloc[0]
     work = pd.DataFrame({
         'MATNR': _matnr(mvke[matnr_col]),
         'MVGR2': mvke[mvgr2_col].where(_filled(mvke[mvgr2_col]), ''),
     })
-    work['LOOKUP_MATERIAL_GROUP'] = work['MATNR'].map(groups).fillna('')
-    work = work.loc[work['LOOKUP_MATERIAL_GROUP'].eq(wanted)].copy()
-    work['MVGR2'] = work['MVGR2'].map(lambda value: str(value).strip())
+    work['LOOKUP_MATERIAL_GROUP'] = _loose_code(work['MATNR'].map(groups).fillna(''))
+    joined = int(work['LOOKUP_MATERIAL_GROUP'].ne('').sum())
+    note = f'MVKE строк: {len(work):,}, с группой из MARA: {joined:,}'
+    scoped = work.loc[work['LOOKUP_MATERIAL_GROUP'].eq(wanted)].copy()
+    if scoped.empty:
+        material_key = _matnr(pd.Series([material_group])).iloc[0]
+        by_material = work.loc[work['MATNR'].eq(material_key)].copy()
+        if by_material.empty:
+            sample = sorted({value for value in work['LOOKUP_MATERIAL_GROUP'].unique() if value})[:12]
+            note += (
+                f'. Группы {wanted} нет, материала {material_key} тоже нет. '
+                f'Примеры групп: {sample}'
+            )
+        else:
+            scoped = by_material
+            groups_found = sorted({value for value in scoped['LOOKUP_MATERIAL_GROUP'].unique()})
+            note += (
+                f'. Группы {wanted} нет. {material_key} найден как MATNR, '
+                f'его LOOKUP_MATERIAL_GROUP: {groups_found}'
+            )
+    scoped['MVGR2'] = scoped['MVGR2'].map(lambda value: str(value).strip())
     summary = (
-        work[['LOOKUP_MATERIAL_GROUP', 'MVGR2']]
+        scoped[['LOOKUP_MATERIAL_GROUP', 'MVGR2']]
         .drop_duplicates()
         .sort_values(['LOOKUP_MATERIAL_GROUP', 'MVGR2'], kind='mergesort')
         .reset_index(drop=True)
     )
-    return summary
+    return summary, note
 
 
 def main() -> None:
@@ -77,7 +102,8 @@ def main() -> None:
     with connect_sqlite(db_path) as conn:
         mvke = _read_table(conn, 'MVKE')
         mara = _read_table(conn, 'MARA')
-    summary = build_mvgr2(mvke, mara, args.group)
+    summary, note = build_mvgr2(mvke, mara, args.group)
+    print(note)
     print(f'Уникальных значений MVGR2: {len(summary)}')
     if summary.empty:
         print('Строк нет')

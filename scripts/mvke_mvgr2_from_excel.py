@@ -115,7 +115,8 @@ def main() -> None:
     print(f'Группа: {args.group}')
     mvke = read_folder(args.mvke, ('MATNR', 'MVGR2'))
     mara = read_folder(mara_dir, ('MATNR', 'MATKL'))
-    summary = build_mvgr2(mvke, mara, args.group)
+    summary, note = build_mvgr2(mvke, mara, args.group)
+    print(note)
     print(f'Уникальных значений MVGR2: {len(summary)}')
     if summary.empty:
         print('Строк нет')
