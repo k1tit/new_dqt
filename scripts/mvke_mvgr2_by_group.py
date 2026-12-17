@@ -16,6 +16,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from utils.material_rule_evaluator import _codes, _filled, _mara_code_lookup, _matnr, find_col
+from utils.sap_fixed_headers import apply_fixed_sap_header
 from utils.sqlite_safe import connect_sqlite, resolve_database_path
 
 DEFAULT_OUTPUT_DIR = os.path.join(_PROJECT_ROOT, 'exports')
@@ -36,10 +37,16 @@ def build_mvgr2(mvke: pd.DataFrame, mara: pd.DataFrame, material_group: str) -> 
     matnr_col = find_col(mvke, ('MATNR', 'material_code', 'MATERIAL'))
     mvgr2_col = find_col(mvke, ('MVGR2', 'flavour_code'))
     if not matnr_col or not mvgr2_col:
-        raise SystemExit('В MVKE нет MATNR или MVGR2')
+        sample = ', '.join(str(col) for col in list(mvke.columns)[:12])
+        raise SystemExit(f'В MVKE нет MATNR или MVGR2. Столбцов: {len(mvke.columns)}. Имена: {sample}')
+    if not find_col(mara, ('MATNR', 'material_code', 'MATERIAL')) or not find_col(mara, ('MATKL', 'material_group_code')):
+        mara = apply_fixed_sap_header(mara, 'MARA')
+    if not find_col(mara, ('MATNR', 'material_code', 'MATERIAL')) or not find_col(mara, ('MATKL', 'material_group_code')):
+        sample = ', '.join(str(col) for col in list(mara.columns)[:12])
+        raise SystemExit(f'В MARA нет MATNR или MATKL. Столбцов: {len(mara.columns)}. Имена: {sample}')
     groups = _mara_code_lookup(mara, ('MATKL', 'material_group_code'))
     if not groups:
-        raise SystemExit('В MARA нет MATNR или MATKL')
+        raise SystemExit('MARA.MATKL найден, но значения группы пустые')
 
     wanted = _codes(pd.Series([material_group])).iloc[0]
     work = pd.DataFrame({
