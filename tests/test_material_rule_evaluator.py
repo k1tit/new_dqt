@@ -53,7 +53,7 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         self.assertEqual(total, len(result['df']))
         self.assertEqual(failed, int((~result['ok_mask']).sum()))
 
-    def test_mara_keeps_only_standalone_ru(self):
+    def test_mara_keeps_descriptions_without_standalone_ru(self):
         mara = pd.DataFrame({
             'MATNR': ['1', '2', '3', '4', '5', '6'],
             'MTART': ['ZFG', 'ZFG', 'ZFG', 'ZFG', 'ZFG', 'ZFG'],
@@ -65,8 +65,8 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
             'MAKTX': ['COLA RU', 'RUSSIA', 'CRUSH', 'ru', 'PRODUCT-RU 1L', 'TRU COKE'],
         })
         result = evaluate_mara_rule(mara, 'RPCONF_371.1', 'GEWEI', makt)
-        self._assert_result(result, 2, 0)
-        self.assertEqual(['1', '5'], list(result['df']['MATNR']))
+        self._assert_result(result, 6, 1)
+        self.assertEqual(['1', '2', '3', '4', '5', '6'], list(result['df']['MATNR']))
 
     def test_rpc166_1(self):
         mara = pd.DataFrame({
@@ -559,8 +559,8 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
             'MTVFP',
             lambda name: tables.get(name, pd.DataFrame()),
         )
-        self._assert_result(result, 1, 0)
-        self.assertEqual(['10'], list(result['df']['MATNR'].astype(str)))
+        self._assert_result(result, 2, 0)
+        self.assertEqual(['10', '12'], list(result['df']['MATNR'].astype(str)))
 
     def test_rpc148_1_skips_blocked_mmsta_and_uses_mara_name(self):
         marc = pd.DataFrame({
@@ -579,10 +579,10 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
             'MAABC',
             lambda name: {'MARA': mara}.get(name, pd.DataFrame()),
         )
-        self._assert_result(result, 2, 1)
-        self.assertEqual(['10', '14'], list(result['df']['MATNR'].astype(str)))
-        self.assertEqual(['ZFG', 'ZNVM'], list(result['df']['LOOKUP_MATERIAL_TYPE']))
-        self.assertEqual([False, True], list(result['ok_mask']))
+        self._assert_result(result, 3, 2)
+        self.assertEqual(['10', '14', '17'], list(result['df']['MATNR'].astype(str)))
+        self.assertEqual(['ZFG', 'ZNVM', 'ZFG'], list(result['df']['LOOKUP_MATERIAL_TYPE']))
+        self.assertEqual([False, True, False], list(result['ok_mask']))
 
     def test_rpccomp_284_1_applies_ru_abp_and_type(self):
         marc = pd.DataFrame({
@@ -601,9 +601,9 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
             }),
         }
         result = evaluate_rpcomp_284_1(marc, 'DISMM', lambda name: tables.get(name, pd.DataFrame()))
-        self._assert_result(result, 2, 1)
-        self.assertEqual(['10', '11'], list(result['df']['MATNR'].astype(str)))
-        self.assertEqual([False, True], list(result['ok_mask']))
+        self._assert_result(result, 3, 2)
+        self.assertEqual(['10', '11', '14'], list(result['df']['MATNR'].astype(str)))
+        self.assertEqual([False, True, False], list(result['ok_mask']))
 
     def test_rpccomp_288_1_applies_the_same_description_filters(self):
         marc = pd.DataFrame({
@@ -1097,7 +1097,6 @@ class MvkeCompletenessTests(unittest.TestCase):
         self.assertEqual([True, False], list(brand['ok_mask']))
         self.assertIn('LOOKUP_MATERIAL_DESCRIPTION', brand['df'].columns)
         self.assertEqual(['COLA RU', 'COLA RU'], list(brand['df']['LOOKUP_MATERIAL_DESCRIPTION']))
-        self.assertEqual(3, brand['stats'].get('after_ru'))
         flavour = self._run(pd.DataFrame({
             'MATNR': ['10', '10'],
             'VKORG': ['0001', '3600'],
@@ -1117,8 +1116,9 @@ class MvkeCompletenessTests(unittest.TestCase):
             }),
             'MAKT': pd.DataFrame({'MATNR': ['10'], 'MAKTX': ['COLA']}),
         }
-        skipped = self._run(mvke.iloc[:3], 'RPCONF_30.3', 'MVGR1', no_ru)
-        self.assertTrue(skipped.get('no_rows_after_filters'))
+        without_ru = self._run(mvke.iloc[:3], 'RPCONF_30.3', 'MVGR1', no_ru)
+        self.assertFalse(without_ru.get('no_rows_after_filters'))
+        self.assertEqual(['3600', '3800'], list(without_ru['df']['VKORG']))
         finished = {
             'MARA': pd.DataFrame({
                 'MATNR': ['10', '99'],
@@ -1145,7 +1145,7 @@ class LocalMvkeRuleTests(unittest.TestCase):
             return {'MARA': mara, 'MAKT': makt}.get(name, pd.DataFrame())
         return load
 
-    def test_local_rules_drop_rows_without_standalone_ru(self):
+    def test_local_rules_keep_rows_without_standalone_ru(self):
         mara = pd.DataFrame({
             'MATNR': ['10', '20'],
             'MTART': ['ZFG', 'ZFG'],
@@ -1167,8 +1167,8 @@ class LocalMvkeRuleTests(unittest.TestCase):
         load = self._load(mara, makt)
         mtpos = evaluate_rpconf_199_10(mvke, 'MTPOS', load)
         prat = evaluate_rpconf_282_3(mvke, 'PRAT3', load)
-        self.assertEqual(['10'], list(mtpos['df']['MATNR']))
-        self.assertEqual(['10'], list(prat['df']['MATNR']))
+        self.assertEqual(['10', '20'], list(mtpos['df']['MATNR']))
+        self.assertEqual(['10', '20'], list(prat['df']['MATNR']))
 
     def test_mtpos_norm_for_finished_goods(self):
         mara = pd.DataFrame({'MATNR': ['10', '20'], 'MTART': ['ZFG', 'ZSF'], 'MATKL': ['100', '100']})
@@ -1236,6 +1236,28 @@ class LocalMvkeRuleTests(unittest.TestCase):
         self.assertEqual([True], list(zsf_c1['ok_mask']))
         self.assertEqual(['40'], list(zsf_35['df']['MATNR']))
         self.assertEqual([True], list(zsf_35['ok_mask']))
+
+
+class EmptyMaraMmstaFilterTests(unittest.TestCase):
+    def test_filled_mmsta_drops_the_material_from_every_table(self):
+        mara = pd.DataFrame({
+            'MATNR': ['10', '20'],
+            'MTART': ['ZFG', 'ZFG'],
+            'MATKL': ['100', '100'],
+            'MEINS': ['CS', 'CS'],
+            'MTPOS_MARA': ['NORM', 'NORM'],
+            'MMSTA': ['', '99'],
+        })
+        makt = pd.DataFrame({'MATNR': ['10', '20'], 'MAKTX': ['COLA', 'WATER']})
+
+        def load(name):
+            return {'MARA': mara, 'MAKT': makt}.get(name, pd.DataFrame())
+
+        mvke = pd.DataFrame({'MATNR': ['10', '20'], 'MTPOS': ['NORM', 'NORM']})
+        result = evaluate_material_rule(mvke, 'MVKE', 'RPCONF_199.10', 'MTPOS', load)
+        self.assertEqual(['10'], list(result['df']['MATNR']))
+        mara_rule = evaluate_material_rule(mara, 'MARA', 'RPCONF_166.1', 'MEINS', load)
+        self.assertEqual(['10'], list(mara_rule['df']['MATNR']))
 
 
 class SmallScopeCommentTests(unittest.TestCase):

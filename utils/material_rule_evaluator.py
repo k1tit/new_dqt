@@ -163,8 +163,8 @@ SCOPE_IN_WORDS = {
     'RPCONF_284.1': 'готовая и полуготовая продукция, DISMM заполнен.',
     'RPCONF_284.2': 'ZSPS, DISMM заполнен.',
     'RPCOMP_148.1': 'ZFG/ZFGS/ZFGC/ZNVM, MMSTA не 99, 98 и не 97, описание без ABP.',
-    'RPCOMP_284.1': 'перечисленные типы материалов, в описании RU отдельным словом и нет ABP.',
-    'RPCOMP_288.1': 'перечисленные типы материалов, в описании RU отдельным словом и нет ABP.',
+    'RPCOMP_284.1': 'перечисленные типы материалов, в описании нет ABP.',
+    'RPCOMP_288.1': 'перечисленные типы материалов, в описании нет ABP.',
     'RPCOMP_149.1': 'перечисленные типы, сбытовая не 0001, группа материалов не 1110000.',
     'RPCOMP_153.1': 'ZFG* на сбытовой 0001 и канале 01, иерархия в скоупе правила.',
     'RPCOMP_199.1': 'тип материала не ZCDS.',
@@ -391,12 +391,6 @@ def _scope_mara_not_abp(mara: pd.DataFrame, makt: pd.DataFrame, rule_code: str) 
             f'{rule_code}: MARA не сджойнилась с MAKT по MATNR — '
             'проверьте колонки MATNR/MATERIAL_NUMBER и формат ключа'
         )
-    ru = description_has_ru_region(work[desc_col])
-    work = work.loc[ru].copy()
-    stats['after_ru'] = len(work)
-    if work.empty:
-        stats['no_rows_after_filters'] = True
-        return work, stats, f'{rule_code}: нет материалов с регионом RU отдельным словом в MAKTX'
     non_abp = _filled(work[desc_col]) & ~work[desc_col].astype(str).str.contains('ABP', case=False, na=False)
     work = work.loc[non_abp].copy()
     stats['after_abp'] = len(work)
@@ -949,17 +943,9 @@ def _marc_with_material_context(marc: pd.DataFrame, loader: Callable[[str], pd.D
 
 
 def _apply_marc_description_filters(work: pd.DataFrame, rule_code: str, stats: dict):
-    # Общий фильтр всех правил MARC: сначала RU отдельным словом, затем описание без ABP.
     desc = work['LOOKUP_MATERIAL_DESCRIPTION']
     if int(_filled(desc).sum()) == 0:
         return None, f'{rule_code}: MARC не сджойнился с описанием по MATNR'
-    ru = description_has_ru_region(desc)
-    work = work.loc[ru].copy()
-    stats['after_ru'] = len(work)
-    if work.empty:
-        stats['no_rows_after_filters'] = True
-        return None, f'{rule_code}: нет строк с регионом RU отдельным словом в LOOKUP_MATERIAL_DESCRIPTION'
-    desc = work['LOOKUP_MATERIAL_DESCRIPTION']
     work = work.loc[_filled(desc) & ~desc.astype(str).str.contains('ABP', case=False, na=False)].copy()
     stats['after_abp'] = len(work)
     if work.empty:
@@ -1167,17 +1153,11 @@ def _mvke_with_material_context(
     work['LOOKUP_MATERIAL_GROUP'] = work['_DQ_MATNR'].map(groups).fillna('')
     descriptions = _description_lookup(_load(loader, 'MAKT'))
     if not descriptions:
-        return None, stats, f'{rule_code}: MAKT.MAKTX (SPRAS=E) не найден — нельзя применить фильтр RU'
+        return None, stats, f'{rule_code}: MAKT.MAKTX (SPRAS=E) не найден'
     work['LOOKUP_MATERIAL_DESCRIPTION'] = work['_DQ_MATNR'].map(descriptions)
     desc = work['LOOKUP_MATERIAL_DESCRIPTION']
     if int(_filled(desc).sum()) == 0:
         return None, stats, f'{rule_code}: MVKE не сджойнился с MAKT по MATNR'
-    # Как у MARC: RU отдельным словом в LOOKUP_MATERIAL_DESCRIPTION.
-    work = work.loc[description_has_ru_region(desc)].copy()
-    stats['after_ru'] = len(work)
-    if work.empty:
-        stats['no_rows_after_filters'] = True
-        return None, stats, f'{rule_code}: нет строк с регионом RU отдельным словом в LOOKUP_MATERIAL_DESCRIPTION'
     if not exclude_abp:
         stats['after_abp'] = len(work)
         return work, stats, None
@@ -1878,6 +1858,31 @@ def evaluate_rpcomp_288_1(
     )
 
 
+def _empty_mara_mmsta_keys(mara: pd.DataFrame):
+    if mara is None or mara.empty:
+        return None
+    matnr_col = find_col(mara, ('MATNR', 'material_code', 'MATERIAL'))
+    mmsta_col = find_col(mara, ('MMSTA',))
+    if not matnr_col or not mmsta_col:
+        return None
+    keys = _matnr(mara[matnr_col])
+    empty = ~_filled(mara[mmsta_col])
+    return {key for key in keys.loc[empty].tolist() if key and key != '0'}
+
+
+def _restrict_to_empty_mara_mmsta(df: pd.DataFrame, table_name: str, loader: Callable[[str], pd.DataFrame]):
+    allowed = _empty_mara_mmsta_keys(_load(loader, 'MARA'))
+    if allowed is None or df is None or df.empty:
+        return df, None
+    key_col = find_col(df, ('MATNR', 'material_code', 'MATERIAL', 'OBJEK'))
+    if not key_col:
+        return df.iloc[0:0].copy(), f'{table_name}: нет MATNR для фильтра пустого MARA.MMSTA'
+    kept = df.loc[_matnr(df[key_col]).isin(allowed)].copy()
+    if kept.empty:
+        return kept, f'{table_name}: нет строк с пустым MARA.MMSTA'
+    return kept, None
+
+
 def evaluate_material_rule(
     df: pd.DataFrame,
     table_name: str,
@@ -1887,6 +1892,9 @@ def evaluate_material_rule(
 ) -> dict:
     rc = str(rule_code).strip().upper()
     table = str(table_name).strip().upper()
+    df, mmsta_reason = _restrict_to_empty_mara_mmsta(df, table, loader)
+    if mmsta_reason:
+        return _no_rows_after_filters(mmsta_reason, {'input': 0, 'after_mmsta': 0})
     # Код не из этих множеств уходит в общий валидатор: пустая ячейка колонки станет ошибкой полноты.
     if rc in MARA_RULE_CODES and table == 'MARA':
         return evaluate_mara_rule(df, rc, value_col, _load(loader, 'MAKT'))
