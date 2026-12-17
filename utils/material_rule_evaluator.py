@@ -53,13 +53,13 @@ MATERIAL_AUSP_TABLES = frozenset({
     MATERIAL_BPP_AUSP_TABLE,
 })
 AUSP_TABLE_NAMES_SENTINEL = '__AUSP_TABLE_NAMES__'
-CUSTOMER_AUSP_SLICES = frozenset({'AUSP_143', 'AUSP_148', 'AUSP_151', 'AUSP_604'})
+CUSTOMER_AUSP_SLICES = frozenset({'AUSP_143', 'AUSP_148', 'AUSP_151', 'AUSP_601'})
 
 FINISHED_GOODS_TYPES = frozenset({'ZFG', 'ZFGS', 'ZFGC', 'ZFGM', 'ZFGA', 'ZNVM'})
 BPP_ATNAM = 'CCHBC_BPP_CODE'
 BPP_ATINN_CODES = frozenset({'829', '868'})
 EQUIPMENT_ATINN_CODES = frozenset({'24', '27', '30', '52'})
-CUSTOMER_ATINN_CODES = frozenset({'143', '148', '151', '604'})
+CUSTOMER_ATINN_CODES = frozenset({'143', '148', '151', '601'})
 MATERIAL_AUSP_ATINN_BY_RULE = {
     'RPCONF_53.1': BPP_ATINN_CODES,
 }
@@ -837,11 +837,11 @@ def evaluate_ausp_bpp_rule(
             extra = (
                 ' Это cooler AUSP_EQUIPMENT (ATINN 24/27/30/52), не BPP материала. '
                 'CCHBC_BPP_CODE — CABN.ATNAM → ATINN (обычно 829/868), ATWRT, KLART=001. '
-                'Нужен дамп классификации материалов в AUSP (не customer 143/148/151/604 и не cooler).'
+                'Нужен дамп классификации материалов в AUSP (не customer 143/148/151/601 и не cooler).'
             )
         elif present_set and present_set <= CUSTOMER_ATINN_CODES:
             extra = (
-                ' Это customer AUSP (143/148/151/604), не BPP. '
+                ' Это customer AUSP (143/148/151/601), не BPP. '
                 'RPCONF_53.1 читает AUSP классификации: ATWRT по ATINN из CABN.ATNAM=CCHBC_BPP_CODE.'
             )
         other = [f'{name} ATINN={sample}' for name, sample in table_samples if name != ausp_table]

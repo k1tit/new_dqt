@@ -65,7 +65,7 @@ DEFAULT_TABLE_NAME = 'T052U'
 DEFAULT_DATA_FOLDER_REL = 'db'
 AUSP_TABLE_NAME = 'AUSP'
 AUSP_EQUIPMENT_TABLE_NAME = 'AUSP_EQUIPMENT'
-AUSP_KNOWN_ATINN = ('143', '604', '148', '151')
+AUSP_KNOWN_ATINN = ('143', '601', '148', '151')
 AUSP_EQUIPMENT_ATINN = ('24', '27', '30', '52')
 DEFAULT_DB_PATH = _resolve_db_path()
 DEFAULT_DATA_FOLDER = _resolve_data_path()
@@ -505,14 +505,14 @@ def merge_and_load_ausp_equipment_flat(db_path=None, data_folder=None, data_file
 
 
 def merge_and_load_ausp_from_atinn_folders(db_path=None, ausp_folder=None, skip_header_after_first=True, chunksize=100000, skip_final_dedup=False):
-    """Customer AUSP: подпапки ATINN 143/604/148/151 → AUSP.
+    """Customer AUSP: подпапки ATINN 143/601/148/151 → AUSP.
     AUSP_EQUIPMENT сюда не входит — обычная загрузка меню 1/3.
     """
     db_path = _resolve_db_path(db_path)
     folders = []
     if ausp_folder:
         folders.append(ausp_folder)
-    else:
+                else:
         p = resolve_ausp_data_folder()
         if p:
             folders.append(p)
@@ -546,7 +546,7 @@ def merge_and_load_ausp_from_atinn_folders(db_path=None, ausp_folder=None, skip_
             for pth in paths:
                 customer_pairs.append((pth, atinn))
     if not customer_pairs:
-        print('ОШИБКА: нет файлов customer AUSP (ATINN 143/604/148/151)')
+        print('ОШИБКА: нет файлов customer AUSP (ATINN 143/601/148/151)')
         return None
     print('\n' + '=' * 80)
     print(f'ЗАГРУЗКА customer AUSP из папок ATINN → {AUSP_TABLE_NAME}')
@@ -1067,7 +1067,7 @@ def get_table_folders(base_folder=None):
 
 _AUSP_DERIVED_TO_ATINN = {
     'AUSP_143': '143',
-    'AUSP_604': '604',
+    'AUSP_601': '601',
     'AUSP_148': '148',
     'AUSP_151': '151',
     'AUSP_24': '24',
@@ -1383,7 +1383,7 @@ def collect_db_load_groups(base_folder=None, rules_path=None) -> dict:
 
     # 1) Подпапки db/ИМЯ_ТАБЛИЦЫ (как раньше)
     for name in sorted(os.listdir(base_abs)):
-        path = os.path.join(base_abs, name)
+            path = os.path.join(base_abs, name)
         if not os.path.isdir(path) or name.startswith('.') or name == '__pycache__':
             continue
         name_u = str(name).strip().upper()
@@ -1812,7 +1812,7 @@ def load_all_tables_from_db_folders(db_path=None, base_folder=None, method='fast
     return results
 
 def _ausp_group_is_customer_atinn(info) -> bool:
-    """Папки ATINN 143/604/148/151 — пункт меню 4. Плоский material-дамп (829/861) сюда не входит."""
+    """Папки ATINN 143/601/148/151 — пункт меню 4. Плоский material-дамп (829/861) сюда не входит."""
     atinns = {str(v).strip() for v in (info or {}).get('file_atinn', {}).values() if str(v).strip()}
     return bool(atinns) and atinns <= set(AUSP_KNOWN_ATINN)
 
@@ -1845,7 +1845,7 @@ def _interactive_pick_table_name(exclude_ausp=True):
         for t in all_tables
     )
     if hidden_customer:
-        print('  (customer AUSP по папкам ATINN 143/604/148/151 — пункт меню 4)')
+        print('  (customer AUSP по папкам ATINN 143/601/148/151 — пункт меню 4)')
     if not any(str(t).strip().upper() == AUSP_EQUIPMENT_TABLE_NAME for t in pick_list):
         print('  (AUSP_EQUIPMENT не найден в db/ — пункт меню 6 или положите AUSP_EQUIPMENT.xlsx)')
     raw = input('\nВведите номер или имя таблицы: ').strip()
@@ -1963,7 +1963,7 @@ if __name__ == '__main__':
     print('1. Залить одну таблицу (быстрый) — потом выберите имя из списка')
     print('2. Залить одну таблицу (ультра-быстрый)')
     print('3. Залить ВСЕ таблицы из db/ (подпапки + плоские Excel)')
-    print('4. AUSP customer из папок ATINN (143/604/…) → таблица AUSP')
+    print('4. AUSP customer из папок ATINN (143/601/…) → таблица AUSP')
     print('5. Показать сопоставление файлов в db/ с rules.json (без загрузки)')
     print('6. AUSP_EQUIPMENT — залить equipment AUSP (ATINN 24/27/30/52) → SQLite')
     try:
@@ -1981,7 +1981,7 @@ if __name__ == '__main__':
             else:
                 print('\nОперация завершена с ошибками или отменена.')
         elif choice == '4':
-            print('\nРежим: только customer AUSP из папок ATINN (143/604/148/151).')
+            print('\nРежим: только customer AUSP из папок ATINN (143/601/148/151).')
             print('AUSP_EQUIPMENT — пункт меню 6 (или 1 → выбрать AUSP_EQUIPMENT).')
             skip_dedup = input('Пропустить финальную дедупликацию? (y/n) [n]: ').strip().lower() == 'y'
             result = merge_and_load_ausp_from_atinn_folders(skip_final_dedup=skip_dedup)

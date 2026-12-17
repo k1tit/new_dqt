@@ -30,12 +30,12 @@ def _term(symbol_name: str) -> str:
 class MemoryManager:
     """Держит таблицы в RAM и дочитывает из SQLite или parquet то, чего в кэше нет."""
     # Клиентские срезы AUSP по ATINN. Материал и cooler — отдельные таблицы, сюда не смешиваются.
-    AUSP_DERIVED_NAMES = ('AUSP_143', 'AUSP_604', 'AUSP_148', 'AUSP_151')
-    AUSP_ATINN_TO_COLUMN = {'143': 'CCAF', '604': 'RED_OUTLET', '148': 'ZGLOBAL_CUSTOMER', '151': 'ZTRADE_NAME'}
+    AUSP_DERIVED_NAMES = ('AUSP_143', 'AUSP_601', 'AUSP_148', 'AUSP_151')
+    AUSP_ATINN_TO_COLUMN = {'143': 'CCAF', '601': 'RED_OUTLET', '148': 'ZGLOBAL_CUSTOMER', '151': 'ZTRADE_NAME'}
     AUSP_EQUIPMENT_TABLE = 'AUSP_EQUIPMENT'
     AUSP_MATERIAL_TABLE = 'AUSP_MATERIAL'
     AUSP_EQUIPMENT_ATINN = frozenset({'24', '27', '30', '52'})
-    AUSP_CUSTOMER_SLICES = frozenset({'AUSP_143', 'AUSP_148', 'AUSP_151', 'AUSP_604'})
+    AUSP_CUSTOMER_SLICES = frozenset({'AUSP_143', 'AUSP_148', 'AUSP_151', 'AUSP_601'})
     # физические имена в SQLite (полный + обрезанные / сокращения)
     AUSP_EQUIPMENT_PHYSICAL_ALIASES = (
         'AUSP_EQUIPMENT',
@@ -429,7 +429,7 @@ class MemoryManager:
                     to_load.add(match)
         kna1_dependent = {
             'BUT0BK', 'BUT051', 'KNB1', 'KNVV', 'KNVP', 'KNVH', 'ADR2', 'ADR6', 'ADRC', 'BUT050', 'KNA1',
-            'AUSP', 'AUSP_143', 'AUSP_604', 'AUSP_148', 'AUSP_151',
+            'AUSP', 'AUSP_143', 'AUSP_601', 'AUSP_148', 'AUSP_151',
         }
         kna1_requested = any((str(t).strip().upper() == 'KNA1' for t in table_names))
         if self.load_profile != 'material' and (
@@ -573,7 +573,7 @@ class MemoryManager:
             if n > 0:
                 print(f'   {_term("INFO")} AUSP: создана таблица {derived_name} (ATINN={atinn_val}, колонка {col_name}): {n:,} строк')
             else:
-                print(f'   {_term("WARNING")} AUSP: таблица {derived_name} пуста (нет строк с ATINN={atinn_val}); ожидаемые ATINN: 143, 604, 148, 151')
+                print(f'   {_term("WARNING")} AUSP: таблица {derived_name} пуста (нет строк с ATINN={atinn_val}); ожидаемые ATINN: 143, 601, 148, 151')
 
     def _slice_ausp_equipment_from_customer_ausp(self):
         """Срез ATINN ∈ {24,27,30,52} из customer AUSP → DataFrame или None."""

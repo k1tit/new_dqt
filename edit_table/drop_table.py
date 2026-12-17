@@ -42,7 +42,7 @@ _PROJECT_ROOT = _bootstrap_dq_project()
 from utils.sqlite_safe import connect_sqlite, probe_db_writable, resolve_database_path
 
 SQLITE_PREFIX = 'sqlite_'
-AUSP_DERIVED = ('AUSP_143', 'AUSP_604', 'AUSP_148', 'AUSP_151')
+AUSP_DERIVED = ('AUSP_143', 'AUSP_601', 'AUSP_148', 'AUSP_151')
 DFKK_DERIVED = (
     'DFKKBPTAXNUM1',
     'DFKKBPTAXNUM2',
@@ -282,7 +282,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument('--list', action='store_true', help='Показать таблицы и выйти')
     p.add_argument('--tables', nargs='+', default=[], metavar='NAME', help='Имена таблиц')
     p.add_argument('--like', nargs='+', default=[], metavar='PATTERN', help='Маска, например AUSP%% или DFKKBPTAXNUM*')
-    p.add_argument('--with-derived', action='store_true', help='К AUSP добавить AUSP_143/604/148/151; к DFKKBPTAXNUM — 1..6')
+    p.add_argument('--with-derived', action='store_true', help='К AUSP добавить AUSP_143/601/148/151; к DFKKBPTAXNUM — 1..6')
     p.add_argument('--dry-run', action='store_true', help='Только план, без DROP')
     p.add_argument('--yes', action='store_true', help='Удалить без интерактивного подтверждения')
     p.add_argument('--vacuum', action='store_true', help='После DROP выполнить VACUUM (долго, переписывает файл БД)')

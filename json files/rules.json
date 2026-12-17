@@ -404,7 +404,7 @@
       "exclude_from_score_calculation": false
     }
   ],
-  "AUSP_604": [
+  "AUSP_601": [
     {
       "rule_code": "RCCONF_282.1",
       "rule_description": "Valid Red Outlet flag (X)",
@@ -417,7 +417,7 @@
       "quality_category": "Conformity",
       "sub_domain": "Segmentation",
       "type_of_check": "Availability",
-      "table_name_checked": "AUSP_604",
+      "table_name_checked": "AUSP_601",
       "column_name_checked": "RED_OUTLET",
       "business_attribute_name": "Red Outlet",
       "exclude_from_score_calculation": false
@@ -431,7 +431,7 @@
       "quality_category": "Completeness",
       "sub_domain": "Segmentation",
       "type_of_check": "Availability",
-      "table_name_checked": "AUSP_604",
+      "table_name_checked": "AUSP_601",
       "column_name_checked": "RED_OUTLET",
       "business_attribute_name": "Red Outlet",
       "exclude_from_score_calculation": false

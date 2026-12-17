@@ -31,13 +31,13 @@ class DropTableHelpersTests(unittest.TestCase):
         self.assertFalse(is_sqlite_internal('AUSP'))
 
     def test_resolve_and_derived(self):
-        existing = ['AUSP', 'AUSP_143', 'AUSP_604', 'KNA1', 'AUSP_EQUIPMENT']
+        existing = ['AUSP', 'AUSP_143', 'AUSP_601', 'KNA1', 'AUSP_EQUIPMENT']
         self.assertEqual('KNA1', resolve_table_name(existing, 'kna1'))
         self.assertEqual('AUSP_EQUIPMENT', resolve_table_name(existing, 'AUSP_EQUIPMEN'))
         self.assertIsNone(resolve_table_name(existing, 'sqlite_stat1'))
-        self.assertEqual(['AUSP_143', 'AUSP_604'], derived_for('AUSP', existing))
+        self.assertEqual(['AUSP_143', 'AUSP_601'], derived_for('AUSP', existing))
         targets, missing = collect_targets(existing, ['AUSP'], [], with_derived=True)
-        self.assertEqual(['AUSP', 'AUSP_143', 'AUSP_604'], targets)
+        self.assertEqual(['AUSP', 'AUSP_143', 'AUSP_601'], targets)
         self.assertEqual([], missing)
 
     def test_drop_in_temp_db(self):
