@@ -83,35 +83,18 @@ def _header_index(raw: pd.DataFrame) -> int | None:
     return None
 
 
-def _frame_from_raw(raw: pd.DataFrame, fallback_columns: list[str] | None):
+def _frame_from_raw(raw: pd.DataFrame, file_name: str) -> pd.DataFrame:
     if raw is None or raw.empty:
-        return pd.DataFrame(), fallback_columns
+        return pd.DataFrame()
     index = _header_index(raw)
-    if index is not None:
-        columns = _unique_columns(raw.iloc[index].tolist())
-        body = raw.iloc[index + 1:].copy()
-        body.columns = columns
-        body.reset_index(drop=True, inplace=True)
-        return body, columns
-    if fallback_columns:
-        body = _assign_columns(raw.copy(), fallback_columns)
-        return body, fallback_columns
-    columns = _unique_columns(raw.iloc[0].tolist())
-    body = raw.iloc[1:].copy()
+    if index is None:
+        sample = ', '.join(str(value) for value in list(raw.iloc[0].tolist())[:8])
+        raise SystemExit(f'{file_name}: нет строки-шапки с MATNR. Первая строка: {sample}')
+    columns = _unique_columns(raw.iloc[index].tolist())
+    body = raw.iloc[index + 1:].copy()
     body.columns = columns
     body.reset_index(drop=True, inplace=True)
-    print('  шапки MATNR нет, первая строка принята за заголовок')
-    return body, columns
-
-
-def _assign_columns(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
-    if len(df.columns) == len(columns):
-        df.columns = columns
-    elif len(df.columns) > len(columns):
-        df.columns = columns + [f'extra_col_{i}' for i in range(len(columns), len(df.columns))]
-    else:
-        df.columns = columns[:len(df.columns)]
-    return df
+    return body
 
 
 def _keep(df: pd.DataFrame) -> pd.DataFrame:
@@ -132,12 +115,11 @@ def read_folder(folder: str) -> pd.DataFrame:
     if not files:
         raise SystemExit(f'В {folder} нет .xlsx / .xls / .csv')
     frames = []
-    header = None
     for index, path in enumerate(files, 1):
         size_mb = os.path.getsize(path) / (1024 * 1024)
         print(f'Файл {index}/{len(files)}: {os.path.basename(path)} ({size_mb:.1f} MB)')
         raw = _read_data_file(path, header=None)
-        frame, header = _frame_from_raw(raw, header)
+        frame = _frame_from_raw(raw, os.path.basename(path))
         if frame.empty:
             print('  пустой, пропуск')
             continue

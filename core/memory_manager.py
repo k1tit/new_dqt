@@ -115,18 +115,37 @@ class MemoryManager:
         except OSError:
             return (0, 0)
 
+    def _fingerprint_path(self, parquet_path: str) -> str:
+        return f'{parquet_path}.fingerprint'
+
+    def _read_saved_fingerprint(self, parquet_path: str):
+        try:
+            text = open(self._fingerprint_path(parquet_path), encoding='utf-8').read().split()
+            if len(text) != 2:
+                return None
+            return (int(text[0]), int(text[1]))
+        except (OSError, ValueError):
+            return None
+
+    def _write_saved_fingerprint(self, parquet_path: str):
+        mtime_ns, size = self._db_fingerprint()
+        with open(self._fingerprint_path(parquet_path), 'w', encoding='utf-8') as handle:
+            handle.write(f'{mtime_ns} {size}\n')
+
     def _parquet_is_fresh(self, parquet_path: str) -> bool:
         if self.rebuild_parquet_cache or not self.use_parquet_cache:
             return False
         if not parquet_path or not os.path.isfile(parquet_path):
             return False
-        try:
-            db_mtime = os.path.getmtime(self.db_path)
-            pq_mtime = os.path.getmtime(parquet_path)
-            # parquet не старше БД (допуск 2с на FS)
-            return pq_mtime + 2.0 >= db_mtime
-        except OSError:
+        saved = self._read_saved_fingerprint(parquet_path)
+        current = self._db_fingerprint()
+        if saved != current:
+            print(
+                f'   {_term("INFO")} parquet не от этой базы '
+                f'(файл {os.path.basename(parquet_path)}), читаем SQLite'
+            )
             return False
+        return True
 
     def _try_load_parquet(self, table_name: str):
         if not self.use_parquet_cache or not self._parquet_engine:
@@ -161,6 +180,7 @@ class MemoryManager:
                 if str(out[c].dtype) == 'category':
                     out[c] = out[c].astype(object)
             out.to_parquet(path, engine=self._parquet_engine, index=False)
+            self._write_saved_fingerprint(path)
             dt = (datetime.now() - t0).total_seconds()
             size_mb = os.path.getsize(path) / (1024 * 1024)
             print(f'   {_term("SAVE")} {table_name}: parquet cache write {size_mb:.1f} MB in {dt:.1f}с')

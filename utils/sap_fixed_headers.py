@@ -162,13 +162,11 @@ def apply_fixed_sap_header(df: pd.DataFrame, table_name: str) -> pd.DataFrame:
                 f'столбцы привязаны ({len(header)})'
             )
             return out
-        out = df.copy()
-        out.columns = list(header)
         print(
-            f'   [HEADER] {table_name}: имена столбцов не распознаны, '
-            f'привязана шапка по позиции ({len(header)})'
+            f'   [HEADER] {table_name}: имена столбцов не совпали с шапкой, '
+            f'по позиции не переименовываем ({len(header)})'
         )
-        return out
+        return df
     sample = ', '.join(str(col) for col in list(df.columns)[:8])
     print(
         f'   [HEADER] {table_name}: шапка не привязана, столбцов {len(df.columns)} '

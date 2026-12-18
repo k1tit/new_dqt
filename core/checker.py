@@ -2846,11 +2846,11 @@ class FastDataQualityChecker:
         return next((col for col in df.columns if str(col).strip().upper() == 'OBJEK'), None)
 
     def _local_segment_phone_addr_keys(self):
-        cached = getattr(self, '_local_segment_phone_addr_keys', None)
+        cached = getattr(self, '_local_segment_phone_addr_key_cache', None)
         if cached is not None:
             return cached
         keys = set()
-        self._local_segment_phone_addr_keys = keys
+        self._local_segment_phone_addr_key_cache = keys
         try:
             ausp = self.memory_manager.get_table('AUSP')
             if ausp is None or getattr(ausp, 'empty', True):
