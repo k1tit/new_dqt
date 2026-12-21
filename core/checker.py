@@ -1910,7 +1910,7 @@ class FastDataQualityChecker:
                 return (0, 0)
         if str(table_name or '').strip().upper() == 'ADR2':
             if str(rule_code or '').strip().upper() in self.ADR2_PHONE_EMPTY_PERS_RULES:
-                self._ensure_tables_for_rule(['BUT020', 'AUSP', 'KNA1', 'KNVV'], rule_code)
+                self._ensure_tables_for_rule(['BUT020', 'AUSP', 'AUSP_577', 'AUSP577', 'KNA1', 'KNVV'], rule_code)
             if str(rule_code or '').strip().upper() in self.ADR2_NON_BLOCKED_MOBILE_RULES:
                 df_to_validate = self._filter_adr2_non_blocked_customers(df_to_validate, rule_code, table_name)
                 df = df_to_validate
@@ -2818,7 +2818,7 @@ class FastDataQualityChecker:
             return new_df, int(keys.nunique())
         return new_df, max(0, count - dropped)
 
-    def _ausp_value_is_seasonal_or_local_segment(self, value) -> bool:
+    def _ausp_value_is_seasonal_3(self, value) -> bool:
         if value is None or (isinstance(value, float) and pd.isna(value)):
             return False
         text = str(value).strip()
@@ -2827,9 +2827,7 @@ class FastDataQualityChecker:
         if text.endswith('.0') and text[:-2].replace('-', '').isdigit():
             text = text[:-2]
         compact = re.sub(r'[^A-Z0-9]', '', text.upper())
-        if compact in {'3', 'SEASONAL'}:
-            return True
-        return 'LOCALSEGMENT' in compact
+        return compact in {'3', 'SEASONAL'}
 
     def _resolve_link_guid_column(self, df):
         if df is None or getattr(df, 'empty', True):
@@ -2845,6 +2843,18 @@ class FastDataQualityChecker:
             return named[0]
         return next((col for col in df.columns if str(col).strip().upper() == 'OBJEK'), None)
 
+    def _seasonal_phone_ausp_frame(self):
+        for name in ('AUSP_577', 'AUSP577'):
+            self.memory_manager.ensure_table_loaded(name, reload_if_empty=True)
+            frame = self.memory_manager.get_table(name)
+            if frame is not None and not getattr(frame, 'empty', True):
+                return frame, name, True
+        ausp = self.memory_manager.get_table('AUSP')
+        if ausp is None or getattr(ausp, 'empty', True):
+            self.memory_manager.ensure_table_loaded('AUSP', reload_if_empty=True)
+            ausp = self.memory_manager.get_table('AUSP')
+        return ausp, 'AUSP', False
+
     def _local_segment_phone_addr_keys(self):
         cached = getattr(self, '_local_segment_phone_addr_key_cache', None)
         if cached is not None:
@@ -2852,52 +2862,43 @@ class FastDataQualityChecker:
         keys = set()
         self._local_segment_phone_addr_key_cache = keys
         try:
-            ausp = self.memory_manager.get_table('AUSP')
-            if ausp is None or getattr(ausp, 'empty', True):
-                self.memory_manager.ensure_table_loaded('AUSP', reload_if_empty=True)
-                ausp = self.memory_manager.get_table('AUSP')
-            atinn_probe, _value_probe = self._find_ausp_columns(getattr(ausp, 'columns', []), 'AUSP') if ausp is not None else (None, None)
-            has_604 = False
-            if atinn_probe and ausp is not None and not getattr(ausp, 'empty', True):
-                has_604 = ausp[atinn_probe].map(self.memory_manager._normalize_atinn_value).eq('604').any()
-            forced_604 = False
-            if not has_604:
-                self.memory_manager.ensure_table_loaded('AUSP_604', reload_if_empty=True)
-                ausp_604 = self.memory_manager.get_table('AUSP_604')
-                if ausp_604 is not None and not getattr(ausp_604, 'empty', True):
-                    ausp = ausp_604
-                    forced_604 = True
+            ausp, source_name, dedicated = self._seasonal_phone_ausp_frame()
             but020 = self._get_but020_table_for_join()
             if ausp is None or getattr(ausp, 'empty', True) or but020 is None or getattr(but020, 'empty', True):
-                print('      [WARN] ATINN 604: нет AUSP или BUT020, телефон Seasonal/local segmentation не снимается')
+                print('      [WARN] AUSP 577: нет таблицы AUSP_577/AUSP или BUT020, телефон Seasonal=3 не снимается')
                 return keys
-            atinn_col, atwrt_col = self._find_ausp_columns(ausp.columns, 'AUSP')
+            atinn_col, atwrt_col = self._find_ausp_columns(ausp.columns, 'AUSP_577')
             guid_ausp = self._resolve_link_guid_column(ausp)
             guid_but = self._resolve_link_guid_column(but020)
             addr_but, _partner_but = self._resolve_but020_join_columns(but020)
-            if not atwrt_col or not guid_ausp or not guid_but or not addr_but or (not atinn_col and not forced_604):
+            value_cols = []
+            if atwrt_col:
+                value_cols.append(atwrt_col)
+            for col in ausp.columns:
+                compact = re.sub(r'[^A-Z0-9]', '', str(col).upper())
+                if compact in {'ATWTB', 'ATBEZ', 'ATWTBTEXT'} and col not in value_cols:
+                    value_cols.append(col)
+            if not value_cols or not guid_ausp or not guid_but or not addr_but or (not atinn_col and not dedicated):
                 print(
-                    f'      [WARN] ATINN 604: не хватает колонок '
-                    f'AUSP ATINN/ATWRT/GUID={atinn_col}/{atwrt_col}/{guid_ausp}, '
+                    f'      [WARN] AUSP 577: не хватает колонок '
+                    f'{source_name} ATINN/ATWRT/GUID={atinn_col}/{atwrt_col}/{guid_ausp}, '
                     f'BUT020 GUID/ADRNR={guid_but}/{addr_but}'
                 )
                 return keys
             if atinn_col:
                 atinn = ausp[atinn_col].map(self.memory_manager._normalize_atinn_value)
-                scope = ausp.loc[atinn.eq('604')]
+                scope = ausp.loc[atinn.eq('577')]
             else:
                 scope = ausp
             if scope.empty:
-                print('      [INFO] ATINN 604: в AUSP нет строк')
+                print(f'      [INFO] AUSP 577: в {source_name} нет строк ATINN 577')
                 return keys
-            value_hit = scope[atwrt_col].map(self._ausp_value_is_seasonal_or_local_segment)
-            for col in scope.columns:
-                compact = re.sub(r'[^A-Z0-9]', '', str(col).upper())
-                if compact in {'ATWTB', 'ATBEZ', 'ATWTBTEXT'}:
-                    value_hit = value_hit | scope[col].map(self._ausp_value_is_seasonal_or_local_segment)
+            value_hit = pd.Series(False, index=scope.index)
+            for col in value_cols:
+                value_hit = value_hit | scope[col].map(self._ausp_value_is_seasonal_3)
             scope = scope.loc[value_hit]
             if scope.empty:
-                print('      [INFO] ATINN 604: нет Seasonal=3 и local segmentation')
+                print(f'      [INFO] AUSP 577: в {source_name} нет Seasonal=3')
                 return keys
             guids = {
                 self._norm_partner_guid_key(value)
@@ -2907,17 +2908,17 @@ class FastDataQualityChecker:
             but_guid = but020[guid_but].map(self._norm_partner_guid_key)
             linked = but020.loc[but_guid.isin(guids)]
             if linked.empty:
-                print(f'      [INFO] ATINN 604: GUID {len(guids):,} не нашлись в BUT020')
+                print(f'      [INFO] AUSP 577: GUID {len(guids):,} не нашлись в BUT020')
                 return keys
             digits = self._addr_digits_series(linked[addr_but])
             for variant in self._addr_key_variants_series(digits):
                 keys.update(value for value in variant.tolist() if value)
             print(
-                f'      [INFO] ATINN 604 Seasonal=3 / local segmentation: '
-                f'GUID {len(guids):,}, адресов BUT020 {len(keys):,}'
+                f'      [INFO] AUSP 577 Seasonal=3: '
+                f'источник {source_name}, GUID {len(guids):,}, адресов BUT020 {len(keys):,}'
             )
         except Exception as exc:
-            print(f'      [WARN] ATINN 604 Seasonal/local segmentation: {exc}')
+            print(f'      [WARN] AUSP 577 Seasonal=3: {exc}')
         return keys
 
     def _forgive_adr2_local_segment_phone(self, rule_code, table_name, error_df, error_count):
@@ -2932,7 +2933,7 @@ class FastDataQualityChecker:
             return error_df, count
         addr_col = self._resolve_addrnumber_column(error_df, 'ADR2')
         if not addr_col or addr_col not in error_df.columns:
-            print(f'      [WARN] {code}: в ошибках нет ADRNR, ATINN 604 не применён')
+            print(f'      [WARN] {code}: в ошибках нет ADRNR, AUSP 577 не применён')
             return error_df, count
         digits = self._addr_digits_series(error_df[addr_col])
         hit = pd.Series(False, index=error_df.index)
@@ -2943,7 +2944,7 @@ class FastDataQualityChecker:
             return error_df, count
         kept = error_df.loc[~hit].copy()
         print(
-            f'      [EXCEPT] {code}: ATINN 604 Seasonal=3 / local segmentation, '
+            f'      [EXCEPT] {code}: AUSP 577 Seasonal=3, '
             f'снято {removed:,} строк (телефон есть или нет — не ошибка)'
         )
         if kept.empty:
@@ -4506,9 +4507,9 @@ class FastDataQualityChecker:
             'RPCONF_30.6': ('MARA', 'MAKT', 'AUSP', 'CABN'),
             'RPCONF_65.2': ('MARA', 'MAKT'),
             'RPCONF_65.3': ('MARA', 'MAKT'),
-            'RCCOMP_375.1': ('AUSP', 'BUT020'),
-            'RCCONF_39.3': ('AUSP', 'BUT020'),
-            'RCCONF_39.5': ('AUSP', 'BUT020'),
+            'RCCOMP_375.1': ('AUSP', 'AUSP_577', 'AUSP577', 'BUT020'),
+            'RCCONF_39.3': ('AUSP', 'AUSP_577', 'AUSP577', 'BUT020'),
+            'RCCONF_39.5': ('AUSP', 'AUSP_577', 'AUSP577', 'BUT020'),
             'RPCONF_53.1': ('MARA', 'CABN', 'CAWN_M', 'CAWNT_M'),
         }
         rules_by_key = {
