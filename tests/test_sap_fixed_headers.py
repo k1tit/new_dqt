@@ -6,7 +6,7 @@ import unittest
 
 import pandas as pd
 
-from utils.sap_fixed_headers import AUSP_HEADER, MAKT_HEADER, MARA_HEADER, MARC_HEADER, apply_fixed_sap_header
+from utils.sap_fixed_headers import AUSP_HEADER, MAKT_HEADER, MARA_HEADER, MARC_HEADER, MARM_HEADER, apply_fixed_sap_header
 
 
 class FixedSapHeaderTests(unittest.TestCase):
@@ -84,6 +84,19 @@ class FixedSapHeaderTests(unittest.TestCase):
         frame = pd.DataFrame([['10', 'ZFG']], columns=['col_0', 'col_1'])
         bound = apply_fixed_sap_header(frame, 'MARA')
         self.assertEqual(['col_0', 'col_1'], list(bound.columns))
+
+    def test_marm_unnamed_columns_take_the_fixed_header(self):
+        row = ['100', '10', 'CS', '12', '1', '', '4600000000000'] + [''] * (len(MARM_HEADER) - 7)
+        frame = pd.DataFrame([row], columns=[f'col_{i}' for i in range(len(MARM_HEADER))])
+        bound = apply_fixed_sap_header(frame, 'MARM')
+        self.assertEqual(list(MARM_HEADER), list(bound.columns))
+        self.assertEqual('CS', bound.iloc[0]['MEINH'])
+        self.assertEqual('4600000000000', bound.iloc[0]['EAN11'])
+
+    def test_named_marm_header_stays(self):
+        frame = pd.DataFrame({'MATNR': ['10'], 'MEINH': ['PAL'], 'UMREZ': ['48'], 'UMREN': ['1']})
+        bound = apply_fixed_sap_header(frame, 'MARM')
+        self.assertEqual(['MATNR', 'MEINH', 'UMREZ', 'UMREN'], list(bound.columns))
 
     def test_ausp_width_is_not_renamed_as_makt(self):
         frame = pd.DataFrame([['x'] * len(AUSP_HEADER)], columns=[f'col_{i}' for i in range(len(AUSP_HEADER))])

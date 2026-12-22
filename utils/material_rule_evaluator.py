@@ -791,46 +791,34 @@ def _evaluate_ban_availability(work, stats, rc, loader, mtart, matnr) -> dict:
             return _empty_result(f'{rc}: MVKE.{key} не найден', stats)
         cols[key] = col
     bpp = _bpp_lookup(loader)
-    sales_by_matnr = sales.set_index('_DQ_MATNR')
-    ok_flags = []
-    for idx, key in zip(scoped.index, _matnr(scoped[find_col(scoped, ('MATNR', 'material_code', 'MATERIAL'))])):
-        ban_ok = _filled(pd.Series([scoped.at[idx, wrkst_col]])).iloc[0]
-        bpp_ok = bool(bpp.get(key))
-        sales_ok = False
-        if key in sales_by_matnr.index:
-            row = sales_by_matnr.loc[key]
-            sales_ok = all(_filled(pd.Series([row[col]])).iloc[0] for col in cols.values())
-        ok_flags.append(bool(ban_ok and bpp_ok and sales_ok))
-    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+    keys = _matnr(scoped[find_col(scoped, ('MATNR', 'material_code', 'MATERIAL'))])
+    sales_ok = pd.Series(True, index=sales.index)
+    for col in cols.values():
+        sales_ok &= _filled(sales[col])
+    sales_ready = set(sales.loc[sales_ok, '_DQ_MATNR'])
+    ok = _filled(scoped[wrkst_col]) & keys.map(lambda key: bool(bpp.get(key))) & keys.isin(sales_ready)
+    return _finish_mara(scoped, ok, rc, stats)
 
 
 def _evaluate_marm_ean_factor(work, stats, rc, loader, mtart, matnr, value_col) -> dict:
     marm = _marm_rows(loader)
     if marm.empty:
-        return _empty_result(f'{rc}: MARM не загружена', stats)
+        loaded = _load(loader, 'MARM')
+        reason = 'MARM не загружена' if loaded is None or loaded.empty else 'в MARM нет колонок MATNR или MEINH'
+        return _empty_result(f'{rc}: {reason}', stats)
     scope = mtart.isin(EAN_SCOPE_TYPES) & _filled(work[value_col])
     scoped = work.loc[scope].copy()
-    ok_flags = []
-    keep = []
-    for idx, key, ean in zip(scoped.index, matnr.loc[scoped.index], _codes(scoped[value_col])):
-        rows = marm.loc[marm['_DQ_MATNR'].eq(key) & marm['_DQ_EAN'].ne('')]
-        if rows.empty:
-            continue
-        bad = False
-        checked = False
-        for _ean, group in rows.groupby('_DQ_EAN'):
-            factors = group['_DQ_FACTOR'].dropna().unique()
-            if len(factors) == 0:
-                continue
-            checked = True
-            if len(factors) > 1:
-                bad = True
-        if not checked:
-            continue
-        keep.append(idx)
-        ok_flags.append(not bad)
+    checked = marm.loc[marm['_DQ_EAN'].ne('') & marm['_DQ_FACTOR'].notna(), ['_DQ_MATNR', '_DQ_EAN', '_DQ_FACTOR']]
+    if checked.empty:
+        return _finish_mara(scoped.iloc[0:0].copy(), pd.Series(dtype=bool), rc, stats)
+    factor_n = checked.groupby(['_DQ_MATNR', '_DQ_EAN'], sort=False)['_DQ_FACTOR'].nunique()
+    bad_keys = set(factor_n[factor_n.gt(1)].index.get_level_values(0))
+    checked_keys = set(factor_n.index.get_level_values(0))
+    keys = matnr.loc[scoped.index]
+    keep = keys.isin(checked_keys)
     scoped = scoped.loc[keep].copy()
-    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+    ok = ~keys.loc[scoped.index].isin(bad_keys)
+    return _finish_mara(scoped, ok, rc, stats)
 
 
 def _evaluate_ban_consistency(work, stats, rc, loader, mtart, matkl, matnr) -> dict:
@@ -984,23 +972,19 @@ def _evaluate_type_group_mapping(work, stats, rc, mtart, matkl, matkl_col) -> di
 def _evaluate_pal_reference(work, stats, rc, loader, mtart, matnr, value_col) -> dict:
     marm = _marm_rows(loader)
     if marm.empty:
-        return _empty_result(f'{rc}: MARM не загружена', stats)
+        loaded = _load(loader, 'MARM')
+        reason = 'MARM не загружена' if loaded is None or loaded.empty else 'в MARM нет колонок MATNR или MEINH'
+        return _empty_result(f'{rc}: {reason}', stats)
     pal = marm.loc[marm['_DQ_MEINH'].eq('PAL') & marm['_DQ_FACTOR'].notna()]
-    pal_factor = pal.drop_duplicates('_DQ_MATNR', keep='first').set_index('_DQ_MATNR')['_DQ_FACTOR'].to_dict()
+    pal_factor = pal.drop_duplicates('_DQ_MATNR', keep='first').set_index('_DQ_MATNR')['_DQ_FACTOR']
     scope = mtart.isin(EAN_SCOPE_TYPES) & _filled(work[value_col])
     scoped = work.loc[scope].copy()
-    keep = []
-    ok_flags = []
-    refs = _matnr(scoped[value_col])
-    for idx, key, ref in zip(scoped.index, matnr.loc[scoped.index], refs):
-        own = pal_factor.get(key)
-        other = pal_factor.get(ref)
-        if own is None or other is None or pd.isna(own) or pd.isna(other):
-            continue
-        keep.append(idx)
-        ok_flags.append(float(own) == float(other))
+    own = matnr.loc[scoped.index].map(pal_factor)
+    other = _matnr(scoped[value_col]).map(pal_factor)
+    keep = own.notna() & other.notna()
     scoped = scoped.loc[keep].copy()
-    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+    ok = own.loc[scoped.index].astype(float).eq(other.loc[scoped.index].astype(float))
+    return _finish_mara(scoped, ok, rc, stats)
 
 
 def _evaluate_weight_range(work, stats, rc, matkl, matkl_col, value_col) -> dict:

@@ -116,6 +116,30 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         self._assert_result(shelf, 2, 1)
         self._assert_result(weight, 1, 0)
 
+    def test_rpconf_15_1_reads_marm_ean_and_factor(self):
+        mara = pd.DataFrame({
+            'MATNR': ['1', '2'],
+            'MTART': ['ZFG', 'ZFG'],
+            'EAN11': ['111', '222'],
+        })
+        marm = pd.DataFrame({
+            'MATNR': ['1', '1', '2'],
+            'MEINH': ['CS', 'PAL', 'CS'],
+            'UMREZ': ['12', '48', '12'],
+            'UMREN': ['1', '1', '1'],
+            'EAN11': ['111', '111', '222'],
+        })
+        loader = lambda name: marm if str(name).upper() == 'MARM' else pd.DataFrame()
+        result = evaluate_mara_rule(mara, 'RPCONF_15.1', 'EAN11', self.makt, loader)
+        self._assert_result(result, 2, 1)
+
+    def test_rpconf_15_1_says_marm_columns_missing(self):
+        mara = pd.DataFrame({'MATNR': ['1'], 'MTART': ['ZFG'], 'EAN11': ['111']})
+        marm = pd.DataFrame({'col_0': ['1'], 'col_1': ['CS']})
+        loader = lambda name: marm if str(name).upper() == 'MARM' else pd.DataFrame()
+        result = evaluate_mara_rule(mara, 'RPCONF_15.1', 'EAN11', self.makt, loader)
+        self.assertEqual('RPCONF_15.1: в MARM нет колонок MATNR или MEINH', result['skip_reason'])
+
     def test_rpc253_16_uses_group_description_reference(self):
         mara = pd.DataFrame({
             'MATNR': ['1', '2', '3', '4'],

@@ -495,7 +495,7 @@ class MemoryManager:
             requested = {str(t).strip().upper() for t in table_names}
             bpp_requested = any(is_material_bpp_ausp_table(t) for t in requested)
             if requested & {'MARA', 'MAKT', 'MARC', 'MVKE', 'AUSP', 'AUSP_EQUIPMENT'} or bpp_requested:
-                for ref in ('MARA', 'MAKT'):
+                for ref in ('MARA', 'MAKT', 'MARM', 'CABN'):
                     match = self._find_table_in_db(ref, all_in_db)
                     if match:
                         to_load.add(match)
@@ -503,7 +503,7 @@ class MemoryManager:
                 match = self._find_table_in_db(MATERIAL_BPP_AUSP_TABLE, all_in_db)
                 if match:
                     to_load.add(match)
-                for ref in ('CABN', 'CAWN_M', 'CAWNT_M', 'ZMDM_BPP_CODET', 'ZMDM_BPP_CODE', 'CAWN', 'CAWNT'):
+                for ref in ('CABN', 'CAWN_M', 'CAWNT_M', 'ZMDM_BPP_CODET', 'ZMDM_BPP_CODE', 'CAWN', 'CAWNT', 'ZMDM_BP_CODE', 'ZMDM_PACK_CODE', 'MVKE'):
                     match = self._find_table_in_db(ref, all_in_db)
                     if match:
                         to_load.add(match)
@@ -747,6 +747,63 @@ class MemoryManager:
         self.data_cache[self.AUSP_MATERIAL_TABLE] = out
         print(f'   {_term("INFO")} AUSP_MATERIAL: {len(out):,} строк CCHBC_BPP ATINN={sorted(needed)}')
         return out
+
+    def _material_ausp_atinn_needed(self):
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'json files', 'ausp_cabn_filter.json')
+        needed = set()
+        try:
+            with open(path, 'r', encoding='utf-8') as handle:
+                data = json.load(handle)
+            rows = data.get('rows', data if isinstance(data, list) else [])
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                for key in ('ATINN_CL1', 'ATINN_CL2', 'ATINN'):
+                    raw = row.get(key)
+                    if raw is None or str(raw).strip() == '':
+                        continue
+                    try:
+                        needed.add(str(int(float(str(raw).strip()))))
+                    except (TypeError, ValueError):
+                        text = str(raw).strip().lstrip('0')
+                        if text:
+                            needed.add(text)
+        except (OSError, ValueError, TypeError):
+            needed = set()
+        return needed or {'823', '825', '829', '841', '862', '864', '868', '877'}
+
+    def get_or_build_material_ausp_slice(self):
+        needed = self._material_ausp_atinn_needed()
+        cached = self.data_cache.get('AUSP')
+        if cached is not None and not cached.empty:
+            sliced = self._filter_df_by_atinn(cached, needed)
+            if sliced is not None and not sliced.empty:
+                return sliced
+        parts = []
+        try:
+            sqlite_names = self._get_all_table_names() or []
+        except Exception:
+            sqlite_names = []
+        for table_name in sqlite_names:
+            if str(table_name or '').strip().upper() != 'AUSP':
+                continue
+            sliced = self._sqlite_filter_ausp_atinn(table_name, needed)
+            if sliced is not None and not sliced.empty:
+                parts.append(sliced)
+        if parts:
+            out = pd.concat(parts, ignore_index=True)
+            self.data_cache['AUSP'] = out
+            print(f'   {_term("INFO")} AUSP: материальный срез {len(out):,} строк ATINN={sorted(needed)}')
+            return out
+        if not self.ensure_table_loaded('AUSP', reload_if_empty=True):
+            return pd.DataFrame()
+        full = self.get_table('AUSP')
+        sliced = self._filter_df_by_atinn(full, needed)
+        if sliced is None or sliced.empty:
+            return pd.DataFrame()
+        self.data_cache['AUSP'] = sliced
+        print(f'   {_term("INFO")} AUSP: после чтения оставлен срез {len(sliced):,} строк')
+        return sliced
 
     def _get_dfkkbptaxnum_taxtype_column(self, df):
         if df is None or df.empty or (not hasattr(df, 'columns')):

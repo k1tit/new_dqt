@@ -1696,6 +1696,10 @@ class FastDataQualityChecker:
             need_second_column = False
         elif isinstance(validator, CrossColumnEqualityValidator) or isinstance(validator, CrossColumnEqualityCheckValidator):
             need_second_column = True
+        if str(rule_code or '').strip().upper().startswith('RP'):
+            from utils.material_rule_evaluator import MATERIAL_RULE_CODES
+            if rule_code in MATERIAL_RULE_CODES:
+                need_second_column = False
         if rule_code == 'RCCONF_119.2':
             print(f'      [DEBUG] RCCONF_119.2: need_second_column={need_second_column}')
         if is_recon_1131:
@@ -2076,6 +2080,8 @@ class FastDataQualityChecker:
                 loaded = None
                 if cache_key == 'AUSP_MATERIAL' and hasattr(self.memory_manager, 'get_or_build_ausp_material_bpp'):
                     loaded = self.memory_manager.get_or_build_ausp_material_bpp()
+                if cache_key == 'AUSP' and self.load_profile == 'material' and hasattr(self.memory_manager, 'get_or_build_material_ausp_slice'):
+                    loaded = self.memory_manager.get_or_build_material_ausp_slice()
                 if loaded is None or (hasattr(loaded, 'empty') and loaded.empty):
                     loaded = self.memory_manager.get_table(requested_table)
                     if (loaded is None or loaded.empty) and hasattr(self.memory_manager, 'ensure_table_loaded'):
@@ -4428,7 +4434,7 @@ class FastDataQualityChecker:
                 out.append(self.AUSP_EQUIPMENT_TABLE)
             if 'CABN' not in [str(x).strip().upper() for x in out]:
                 out.append('CABN')
-            for extra in ('CAWN_M', 'CAWNT_M', 'ZMDM_BPP_CODET', 'ZMDM_BPP_CODE', 'CAWN', 'CAWNT'):
+            for extra in ('CAWN_M', 'CAWNT_M', 'ZMDM_BPP_CODET', 'ZMDM_BPP_CODE', 'CAWN', 'CAWNT', 'ZMDM_BP_CODE', 'ZMDM_PACK_CODE', 'MARM'):
                 if extra not in [str(x).strip().upper() for x in out]:
                     out.append(extra)
         if needs_ausp and self.load_profile != 'material':
@@ -4443,7 +4449,7 @@ class FastDataQualityChecker:
                 if extra not in [str(x).strip().upper() for x in out]:
                     out.append(extra)
         if any(str(t).strip().upper() in ('MARC', 'MARA', 'MVKE') for t in out):
-            for extra in ('MARA', 'MAKT'):
+            for extra in ('MARA', 'MAKT', 'MARM'):
                 if extra not in [str(x).strip().upper() for x in out]:
                     out.append(extra)
         rule_extras = {

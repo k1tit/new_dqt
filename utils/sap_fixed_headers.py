@@ -13,6 +13,12 @@ AUSP_HEADER = (
     'CHANGED_BY', 'TYPE_BP_GUID',
 )
 MAKT_HEADER = ('MANDT', 'MATNR', 'SPRAS', 'MAKTX', 'MAKTG')
+MARM_HEADER = (
+    'MANDT', 'MATNR', 'MEINH', 'UMREZ', 'UMREN', 'EANNR', 'EAN11', 'NUMTP',
+    'LAENG', 'BREIT', 'HOEHE', 'MEABM', 'VOLUM', 'VOLEH', 'BRGEW', 'GEWEI',
+    'MESUB', 'ATINN', 'MESRT', 'XFHDW', 'XBEWW', 'KZWSO', 'MSEHI', 'BFLME_MARM',
+    'GTIN_VARIANT', 'NEST_FTR', 'MAX_STACK', 'CAPAUSE', 'TY2TQ', '/CWM/TY2TQ',
+)
 MARC_HEADER = (
     'MANDT', 'MATNR', 'WERKS', 'MMSTA', 'NCOST', 'KAUTB', 'MTVFP', 'RGEKZ', 'XCHAR',
     'XCHPF', 'STLAN', 'QZGTP', 'ABCIN', 'CCFIX', 'STAWN', 'KAUSF', 'LOSGR', 'LVORM',
@@ -87,6 +93,8 @@ def fixed_header_for(table_name: str):
         return MARC_HEADER, ('MATNR', 'WERKS')
     if name == 'MARA':
         return MARA_HEADER, ('MATNR', 'MTART', 'MAKTX')
+    if name == 'MARM':
+        return MARM_HEADER, ('MATNR', 'MEINH')
     if name in _AUSP_TABLES:
         return AUSP_HEADER, ('ATINN', 'OBJEK', 'ATWRT')
     return None, ()
