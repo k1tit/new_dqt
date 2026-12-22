@@ -37,8 +37,9 @@ from utils.material_rule_evaluator import (
 HIERARCHY_EXCLUSION_L4 = frozenset({
     '01030052315', '01030052301', '01030052329', '01049992999', '01010012123', '01010012117',
 })
-TECHNICAL_SO_TYPES = frozenset({'ZFG', 'ZFGS', 'ZFGC', 'ZFGA', 'ZFGM'})
+TECHNICAL_SO_TYPES = frozenset({'ZFG', 'ZFGS', 'ZFGC'})
 BRAND_SO_TYPES = frozenset({'ZFG', 'ZFGS', 'ZFGC', 'ZFGA', 'ZFGM'})
+BRAND_CATEGORY_TYPES = frozenset({'ZFG', 'ZFGS', 'ZFGC'})
 SYRUP_GROUPS = frozenset({'1001004', '1001022', '1001024'})
 BULK_PACK_TYPES = frozenset({'TNK', 'BIB', 'BRL', 'KEG'})
 SIZE_RE = re.compile(r'(?<!\d)(\d+(?:[.,]\d+)?)\s*(ML|KG|GR|G|L)\b', re.IGNORECASE)
@@ -70,21 +71,17 @@ COFFEE_CHANNEL = 'CCHBC_COFFEE_CHANNEL'
 COFFEE_FORMAT = 'CCHBC_COFFEE_FORMAT'
 
 ERROR_DESCRIPTIONS.update({
-    'RPCONF_149.9': 'KTGRM on distribution channel 01 must equal channel 04 for MTART ZRW and ZST when VKORG is not 0001.',
     'RPCONF_153.2': 'ZZ_KONDM must be SS or MS for the 749 ml/g pack-size cases on sales org 0001 channel 01.',
     'RPCONF_153.3': 'ZZ_KONDM must be SS or MS for the 750 ml pack-size cases on sales org 0001 channel 01.',
     'RPCONF_153.4': 'ZZ_KONDM must be SS or MS for the 999 ml/g, coffee and brand cases on sales org 0001 channel 01.',
     'RPCONF_252.1': 'KONDM must match the coffee, pack type or pack size case on sales org 0001 channel 01. Rows outside every case stay out of scope.',
-    'RPCONF_262.3': 'MVGR3 and PRODH must be the same on every sales org and channel for the ZRW/ZSF syrup scope.',
     'RPCONF_262.5': 'Finished-goods MAKTX must contain the MVGR3 pack type code.',
     'RPCONF_262.6': 'MVGR3 on sales org 0001 channel 01 must equal MVGR3 of the BAN material.',
-    'RPCONF_263.2': 'MVGR4 and PRODH must be the same on every sales org and channel for the ZRW/ZSF syrup scope.',
-    'RPCONF_263.5': 'Finished-goods MAKTX on sales org 0001 channel 01 must contain the pack size from GROES or VOLUM.',
+    'RPCONF_263.5': 'Finished-goods MAKTX must contain the pack size from GROES or VOLUM.',
     'RPCONF_263.6': 'MVGR4 on sales org 0001 channel 01 must equal MVGR4 of the BAN material.',
     'RPCONF_264.6': 'MVGR5 on sales org 0001 channel 01 must equal MVGR5 of the BAN material.',
     'RPCONF_290.3': 'PRODH must be the same across distribution channels of one sales org. More than one PRODH is an error.',
     'RPCONF_290.4': 'PRODH must equal PRODH of the BAN material on the same sales org and distribution channel.',
-    'RPCONF_30.3': 'MVGR1 and PRODH outside sales org 0001 must equal the sales org 0001 value for the ZRW/ZSF syrup scope.',
     'RPCONF_30.4': 'MVGR1 on sales org 0001 channel 01 must equal MVGR1 of the BAN material.',
     'RPCONF_30.5': 'MVGR1 and product hierarchy level 4 outside sales org 0001 must equal sales org 0001 for finished goods.',
     'RPCONF_30.6': 'MVGR1 outside sales org 0001 must equal sales org 0001 for finished goods that have a BPP BP code.',
@@ -357,60 +354,6 @@ def _bulk_cases(pack, pack_type, flag_name_unused=None):
     ]
 
 
-def evaluate_rpconf_149_9(mvke, value_col, loader):
-    rc = 'RPCONF_149.9'
-    work, stats, skip = _prepare(mvke, loader, rc, True)
-    if work is None:
-        if stats.get('no_rows_after_filters'):
-            return _no_rows_after_filters(skip, stats)
-        return _empty_result(skip, stats)
-    checked = _column(work, value_col, ('KTGRM', 'account_assignmnet_group_code', 'account_assignment_group_code'))
-    _vkorg_col, _vtweg_col, vkorg, vtweg, sales_skip = _sales_channels(work)
-    if not checked or sales_skip:
-        return _empty_result(f'{rc}: {sales_skip or "MVKE.KTGRM не найден"}', stats)
-    material_type = _codes(work['LOOKUP_MATERIAL_TYPE'])
-    material_group = _codes(work['LOOKUP_MATERIAL_GROUP'])
-    value = _codes(work[checked])
-    scope = (
-        material_type.isin({'ZRW', 'ZST'})
-        & material_group.ne('1110000')
-        & vkorg.ne('')
-        & vkorg.ne('0001')
-        & value.ne('')
-        & vtweg.isin({'01', '04'})
-    )
-    side = work.loc[scope, ['_DQ_MATNR']].copy()
-    side['vkorg'] = vkorg.loc[scope]
-    side['vtweg'] = vtweg.loc[scope]
-    side['value'] = value.loc[scope]
-    if side.empty:
-        return _finish_empty(stats, f'{rc}: нет строк ZRW/ZST с KTGRM на каналах 01 и 04')
-    # Пара — один материал и одна сбытовая организация, канал 01 против 04. В итог попадает строка канала 01.
-    counts = side.groupby(['_DQ_MATNR', 'vkorg', 'vtweg'])['value'].nunique()
-    single = side.join(counts.rename('nunique'), on=['_DQ_MATNR', 'vkorg', 'vtweg'])
-    single = single.loc[single['nunique'].eq(1)].drop_duplicates(['_DQ_MATNR', 'vkorg', 'vtweg'])
-    wide = single.pivot(index=['_DQ_MATNR', 'vkorg'], columns='vtweg', values='value')
-    if '01' not in wide.columns or '04' not in wide.columns:
-        return _finish_empty(stats, f'{rc}: нет пар каналов 01 и 04')
-    both = wide['01'].notna() & wide['04'].notna()
-    good_index = wide.index[both & wide['01'].eq(wide['04'])]
-    bad_index = wide.index[both & wide['01'].ne(wide['04'])]
-    pair_ok = {idx: True for idx in good_index}
-    pair_ok.update({idx: False for idx in bad_index})
-    channel_01 = scope & vtweg.eq('01')
-    keys = list(zip(work['_DQ_MATNR'], vkorg))
-    keep = pd.Series(
-        [bool(channel_01.iloc[i]) and keys[i] in pair_ok for i in range(len(work))],
-        index=work.index,
-    )
-    scoped = work.loc[keep].copy()
-    stats['evaluated'] = len(scoped)
-    if scoped.empty:
-        return _finish_empty(stats, f'{rc}: нет пар каналов 01 и 04')
-    ok = pd.Series([pair_ok[key] for key in zip(scoped['_DQ_MATNR'], _zfill_code(scoped[_vkorg_col], 4))], index=scoped.index)
-    return _result(scoped, ok, rc, stats)
-
-
 def _evaluate_ss_rule(mvke, value_col, loader, rule_code, cases_builder, extra_prefixes=(), enrich=None):
     work, stats, skip = _prepare(mvke, loader, rule_code, True)
     if work is None:
@@ -592,7 +535,7 @@ def evaluate_rpconf_252_1(mvke, value_col, loader):
         (channel.eq('CH6') & coffee_format.eq('CF4'), '03'),
     ]
     other_cases = [
-        (pack_type.isin(BULK_PACK_TYPES), '03'),
+        (pack_type.isin({'TNK', 'BIB'}), '03'),
         (pack.eq('ZZ') & pack_type.eq('OTH'), '04'),
         (cn & _near(gram, 250), '03'),
         (cn & _near(gram, 800), '04'),
@@ -638,14 +581,6 @@ def _distinct_pair(mvke, value_col, loader, rule_code, left_names):
     return _result(scoped, ok, rule_code, stats)
 
 
-def evaluate_rpconf_262_3(mvke, value_col, loader):
-    return _distinct_pair(mvke, value_col, loader, 'RPCONF_262.3', ('MVGR3', 'pack_type_code'))
-
-
-def evaluate_rpconf_263_2(mvke, value_col, loader):
-    return _distinct_pair(mvke, value_col, loader, 'RPCONF_263.2', ('MVGR4', 'pack_size_code'))
-
-
 def evaluate_rpconf_65_2(mvke, value_col, loader):
     return _distinct_pair(mvke, value_col, loader, 'RPCONF_65.2', ('MVGR2', 'flavour_code'))
 
@@ -669,8 +604,6 @@ def evaluate_rpconf_262_5(mvke, value_col, loader):
     description = work['LOOKUP_MATERIAL_DESCRIPTION'].astype(str)
     scope = (
         pack.ne('')
-        & work['LOOKUP_MTPOS_MARA'].astype(str).ne('ZCVI')
-        & ~_hierarchy_excluded(text)
         & text.ne('01049992999')
         & material_type.str.startswith('ZFG')
     )
@@ -715,9 +648,7 @@ def _description_has_size(description: str, tokens: list[str]) -> bool:
 
 def evaluate_rpconf_263_5(mvke, value_col, loader):
     rc = 'RPCONF_263.5'
-    # ABP, техническая SO 0001/01, группа не 1110000 и тип ZFG% — как у 153.2 и RPCOMP_252.1.
-    # MTPOS_MARA ZCVI и исключённая иерархия — как у соседней сверки наименования RPCONF_262.5.
-    work, stats, skip = _prepare(mvke, loader, rc, True)
+    work, stats, skip = _prepare(mvke, loader, rc, False)
     if work is None:
         if stats.get('no_rows_after_filters'):
             return _no_rows_after_filters(skip, stats)
@@ -725,20 +656,15 @@ def evaluate_rpconf_263_5(mvke, value_col, loader):
     work = _attach_description(work, loader)
     pack_col = _column(work, value_col, ('MVGR4', 'pack_size_code'))
     _prodh_col, text, _l4, hier_skip = _hierarchy_text(work)
-    _vk, _vt, vkorg, vtweg, sales_skip = _sales_channels(work)
-    if not pack_col or hier_skip or sales_skip:
-        return _empty_result(f'{rc}: {hier_skip or sales_skip or "MVKE.MVGR4 не найден"}', stats)
+    if not pack_col or hier_skip:
+        return _empty_result(f'{rc}: {hier_skip or "MVKE.MVGR4 не найден"}', stats)
     if int(_filled(work['LOOKUP_MATERIAL_DESCRIPTION']).sum()) == 0:
         return _empty_result(f'{rc}: MAKT.MAKTX не найден', stats)
     material_type = _codes(work['LOOKUP_MATERIAL_TYPE'])
-    material_group = _codes(work['LOOKUP_MATERIAL_GROUP'])
     scope = (
         _filled(work[pack_col])
         & ~_hierarchy_excluded(text)
-        & material_type.str.startswith('ZFG')
-        & material_group.ne('1110000')
-        & work['LOOKUP_MTPOS_MARA'].astype(str).ne('ZCVI')
-        & _technical_sales(vkorg, vtweg)
+        & material_type.isin(MVGR3_FINISHED_TYPES)
     )
     scoped = work.loc[scope].copy()
     token_rows = [
@@ -750,7 +676,7 @@ def evaluate_rpconf_263_5(mvke, value_col, loader):
     token_rows = [tokens for tokens, enabled in zip(token_rows, keep) if enabled]
     stats['evaluated'] = len(scoped)
     if scoped.empty:
-        return _finish_empty(stats, f'{rc}: нет объёма упаковки в GROES или VOLUM на технической SO')
+        return _finish_empty(stats, f'{rc}: нет объёма упаковки в GROES или VOLUM')
     description = scoped['LOOKUP_MATERIAL_DESCRIPTION'].astype(str)
     ok = pd.Series(
         [_description_has_size(text_value, tokens) for tokens, text_value in zip(token_rows, description)],
@@ -823,11 +749,11 @@ def evaluate_rpconf_264_6(mvke, value_col, loader):
 
 
 def evaluate_rpconf_30_4(mvke, value_col, loader):
-    return _ban_compare(mvke, value_col, loader, 'RPCONF_30.4', ('MVGR1', 'brand_code'), True, True, True)
+    return _ban_compare(mvke, value_col, loader, 'RPCONF_30.4', ('MVGR1', 'brand_code'), True, True, False)
 
 
 def evaluate_rpconf_65_3(mvke, value_col, loader):
-    return _ban_compare(mvke, value_col, loader, 'RPCONF_65.3', ('MVGR2', 'flavour_code'), True, True, True)
+    return _ban_compare(mvke, value_col, loader, 'RPCONF_65.3', ('MVGR2', 'flavour_code'), True, True, False)
 
 
 def evaluate_rpconf_290_4(mvke, value_col, loader):
@@ -857,7 +783,7 @@ def evaluate_rpconf_290_3(mvke, value_col, loader):
     return _result(scoped, ok, rc, stats)
 
 
-def _compare_with_technical_so(mvke, value_col, loader, rule_code, left_names, right_kind: str, syrup: bool, finished_types: bool, require_bpp: bool):
+def _compare_with_technical_so(mvke, value_col, loader, rule_code, left_names, right_kind: str, syrup: bool, finished_types, require_bpp: bool):
     work, stats, skip = _prepare(mvke, loader, rule_code, False)
     if work is None:
         if stats.get('no_rows_after_filters'):
@@ -896,7 +822,7 @@ def _compare_with_technical_so(mvke, value_col, loader, rule_code, left_names, r
     if syrup:
         sku_mask = sku_mask & _syrup_scope(work, pack_col)
     if finished_types:
-        sku_mask = sku_mask & material_type.isin(BRAND_SO_TYPES)
+        sku_mask = sku_mask & material_type.isin(finished_types)
     if require_bpp:
         sku_mask = sku_mask & work['LOOKUP_BPP_BP'].astype(str).ne('')
         ref_with_bpp = work['_DQ_MATNR'].isin(set(work.loc[vkorg.eq('0001') & work['LOOKUP_BPP_BP'].astype(str).ne(''), '_DQ_MATNR']))
@@ -916,40 +842,30 @@ def _compare_with_technical_so(mvke, value_col, loader, rule_code, left_names, r
     return _result(sku, unique & same, rule_code, stats)
 
 
-def evaluate_rpconf_30_3(mvke, value_col, loader):
-    return _compare_with_technical_so(
-        mvke, value_col, loader, 'RPCONF_30.3', ('MVGR1', 'brand_code'), 'prodh', True, False, False,
-    )
-
-
 def evaluate_rpconf_30_5(mvke, value_col, loader):
     return _compare_with_technical_so(
-        mvke, value_col, loader, 'RPCONF_30.5', ('MVGR1', 'brand_code'), 'l4', False, True, False,
+        mvke, value_col, loader, 'RPCONF_30.5', ('MVGR1', 'brand_code'), 'l4', False, BRAND_CATEGORY_TYPES, False,
     )
 
 
 def evaluate_rpconf_30_6(mvke, value_col, loader):
     return _compare_with_technical_so(
-        mvke, value_col, loader, 'RPCONF_30.6', ('MVGR1', 'brand_code'), 'brand', False, True, True,
+        mvke, value_col, loader, 'RPCONF_30.6', ('MVGR1', 'brand_code'), 'brand', False, BRAND_SO_TYPES, True,
     )
 
 
 _DISPATCH = {
-    'RPCONF_149.9': evaluate_rpconf_149_9,
     'RPCONF_153.2': evaluate_rpconf_153_2,
     'RPCONF_153.3': evaluate_rpconf_153_3,
     'RPCONF_153.4': evaluate_rpconf_153_4,
     'RPCONF_252.1': evaluate_rpconf_252_1,
-    'RPCONF_262.3': evaluate_rpconf_262_3,
     'RPCONF_262.5': evaluate_rpconf_262_5,
     'RPCONF_262.6': evaluate_rpconf_262_6,
-    'RPCONF_263.2': evaluate_rpconf_263_2,
     'RPCONF_263.5': evaluate_rpconf_263_5,
     'RPCONF_263.6': evaluate_rpconf_263_6,
     'RPCONF_264.6': evaluate_rpconf_264_6,
     'RPCONF_290.3': evaluate_rpconf_290_3,
     'RPCONF_290.4': evaluate_rpconf_290_4,
-    'RPCONF_30.3': evaluate_rpconf_30_3,
     'RPCONF_30.4': evaluate_rpconf_30_4,
     'RPCONF_30.5': evaluate_rpconf_30_5,
     'RPCONF_30.6': evaluate_rpconf_30_6,

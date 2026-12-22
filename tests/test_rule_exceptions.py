@@ -78,7 +78,7 @@ class RuleExceptionsTests(unittest.TestCase):
     def test_material_rule_ignores_customer_partner_list(self):
         mask = partner_exception_mask(
             pd.DataFrame({'KUNNR': ['3800000133']}),
-            'RPCONF_199.10',
+            'RPCONF_199.6',
         )
         self.assertFalse(bool(mask.iloc[0]))
 

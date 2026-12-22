@@ -9,20 +9,12 @@ import pandas as pd
 from utils.material_rule_evaluator import (
     _matnr,
     format_small_scope_comment,
-    evaluate_rpcomp_30_2,
-    evaluate_rpcomp_30_7,
-    evaluate_rpconf_149_10,
-    evaluate_rpconf_149_11,
-    evaluate_rpconf_149_12,
-    evaluate_rpconf_199_10,
-    evaluate_rpconf_282_3,
-    evaluate_rpconf_282_5,
-    evaluate_rpconf_282_6,
     evaluate_ausp_bpp_rule,
     evaluate_makt_rule,
     evaluate_mara_rule,
     evaluate_rpcomp_148_1,
     evaluate_rpcomp_149_1,
+    evaluate_rpcomp_30_1,
     evaluate_rpcomp_284_1,
     evaluate_rpcomp_288_1,
     evaluate_rpcomp_153_1,
@@ -30,7 +22,6 @@ from utils.material_rule_evaluator import (
     evaluate_rpcomp_252_1,
     evaluate_rpcomp_262_1,
     evaluate_rpcomp_263_1,
-    evaluate_rpconf_149_8,
     evaluate_material_rule,
     evaluate_rpconf_199_6,
     evaluate_rpconf_160_4,
@@ -64,15 +55,16 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         mara = pd.DataFrame({
             'MATNR': ['1', '2', '3', '4', '5', '6'],
             'MTART': ['ZFG', 'ZFG', 'ZFG', 'ZFG', 'ZFG', 'ZFG'],
-            'GEWEI': ['KG', 'KG', 'KG', 'KG', 'KG', 'LB'],
+            'MATKL': ['100', '100', '100', '100', '100', '100'],
+            'GEWEI': ['KG', 'KG', 'KG', 'KG', 'KG', 'KG'],
         })
         makt = pd.DataFrame({
             'MATNR': ['1', '2', '3', '4', '5', '6'],
             'SPRAS': ['E', 'E', 'E', 'E', 'E', 'E'],
             'MAKTX': ['COLA RU', 'RUSSIA', 'CRUSH', 'ru', 'PRODUCT-RU 1L', 'TRU COKE'],
         })
-        result = evaluate_mara_rule(mara, 'RPCONF_371.1', 'GEWEI', makt)
-        self._assert_result(result, 6, 1)
+        result = evaluate_mara_rule(mara, 'RPCOMP_371.1', 'GEWEI', makt)
+        self._assert_result(result, 6, 0)
         self.assertEqual(['1', '2', '3', '4', '5', '6'], list(result['df']['MATNR']))
 
     def test_rpc166_1(self):
@@ -97,15 +89,6 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         self._assert_result(r10, 4, 2)
         self._assert_result(r11, 1, 0)
         self._assert_result(r12, 1, 1)
-
-    def test_rpc253_4(self):
-        mara = pd.DataFrame({
-            'MATNR': ['1', '2', '3'],
-            'MTART': ['ZFGC', 'ZFGC', 'ZFG'],
-            'MATKL': ['1111005', '9999999', '9999999'],
-        })
-        result = evaluate_mara_rule(mara, 'RPCONF_253.4', 'MATKL', self.makt)
-        self._assert_result(result, 2, 1)
 
     def test_rpcomp_mara_completeness(self):
         mara = pd.DataFrame({
@@ -132,16 +115,6 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         self._assert_result(group, 3, 1)
         self._assert_result(shelf, 2, 1)
         self._assert_result(weight, 1, 0)
-
-    def test_rpc265_1(self):
-        mara = pd.DataFrame({
-            'MATNR': ['1', '2', '3'],
-            'MTART': ['ZFG', 'ZFGS', 'ZSV'],
-            'MHDRZ': ['10', '30', '50'],
-            'MHDHB': ['20', '20', '10'],
-        })
-        result = evaluate_mara_rule(mara, 'RPCONF_265.1', 'MHDRZ', self.makt)
-        self._assert_result(result, 2, 1)
 
     def test_rpc253_16_uses_group_description_reference(self):
         mara = pd.DataFrame({
@@ -175,15 +148,6 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         result = evaluate_mara_rule(mara, 'RPCONF_371.5', 'NTGEW', makt)
         self._assert_result(result, 5, 2)
         self.assertEqual([True, False, True, False, True], list(result['ok_mask']))
-
-    def test_rpc371_1(self):
-        mara = pd.DataFrame({
-            'MATNR': ['1', '2', '3'],
-            'MTART': ['ZFG', 'ZNVM', 'ZKIT'],
-            'GEWEI': ['KG', 'LB', 'LB'],
-        })
-        result = evaluate_mara_rule(mara, 'RPCONF_371.1', 'GEWEI', self.makt)
-        self._assert_result(result, 2, 1)
 
     def test_makt_text_rules(self):
         makt = pd.DataFrame({
@@ -964,30 +928,6 @@ class MvkeCompletenessTests(unittest.TestCase):
         self.assertEqual(['10', '20'], list(result['df']['MATNR']))
         self.assertEqual([False, True], list(result['ok_mask']))
 
-    def test_zsps_ktgrm_accepts_20_and_86(self):
-        mara = pd.DataFrame({
-            'MATNR': ['10', '20', '30'],
-            'MTART': ['ZSPS', 'ZSPS', 'ZFG'],
-            'MATKL': ['100', '100', '100'],
-        })
-        makt = pd.DataFrame({
-            'MATNR': ['10', '20', '30'],
-            'MAKTX': ['COLA RU', 'COLA RU', 'COLA RU'],
-        })
-        mvke = pd.DataFrame({
-            'MATNR': ['10', '20', '30'],
-            'VKORG': ['3600', '3800', '3600'],
-            'KTGRM': ['20', '01', '86'],
-        })
-
-        def load(name):
-            return {'MARA': mara, 'MAKT': makt}.get(name, pd.DataFrame())
-
-        result = evaluate_rpconf_149_8(mvke, 'KTGRM', load)
-        self.assertIsNone(result['skip_reason'])
-        self.assertEqual(['10', '20'], list(result['df']['MATNR']))
-        self.assertEqual([True, False], list(result['ok_mask']))
-
     def test_znvm_mtpos_allows_norm_zfgr_zcvi_zfgm(self):
         mara = pd.DataFrame({
             'MATNR': ['10', '20'],
@@ -1014,29 +954,6 @@ class MvkeCompletenessTests(unittest.TestCase):
         def load(name):
             return tables.get(name, pd.DataFrame())
         return evaluate_material_rule(mvke, 'MVKE', rule_code, column, load)
-
-    def test_channel_01_ktgrm_matches_channel_04_for_zrw(self):
-        tables = {
-            'MARA': pd.DataFrame({
-                'MATNR': ['10', '20', '30', '40'],
-                'MTART': ['ZRW', 'ZRW', 'ZRW', 'ZFG'],
-                'MATKL': ['100', '100', '100', '100'],
-            }),
-            'MAKT': pd.DataFrame({
-                'MATNR': ['10', '20', '30', '40'],
-                'MAKTX': ['COLA RU', 'COLA RU', 'ABP COLA RU', 'COLA RU'],
-            }),
-        }
-        mvke = pd.DataFrame({
-            'MATNR': ['10', '10', '20', '20', '30', '30', '40', '40'],
-            'VKORG': ['3600', '3600', '3600', '3600', '3600', '3600', '3600', '3600'],
-            'VTWEG': ['01', '04', '01', '04', '01', '04', '01', '04'],
-            'KTGRM': ['20', '20', '20', '86', '20', '20', '20', '20'],
-        })
-        result = self._run(mvke, 'RPCONF_149.9', 'KTGRM', tables)
-        self.assertIsNone(result['skip_reason'])
-        self.assertEqual(['10', '20'], list(result['df']['MATNR']))
-        self.assertEqual([True, False], list(result['ok_mask']))
 
     def test_pack_size_ss_ms_uses_volume_from_description(self):
         tables = {
@@ -1099,29 +1016,6 @@ class MvkeCompletenessTests(unittest.TestCase):
         self.assertEqual(['10', '20'], list(result['df']['MATNR']))
         self.assertEqual([True, False], list(result['ok_mask']))
 
-    def test_pack_type_and_hierarchy_are_stable_across_sales_orgs(self):
-        tables = {
-            'MARA': pd.DataFrame({
-                'MATNR': ['10', '20'],
-                'MTART': ['ZRW', 'ZRW'],
-                'MATKL': ['1001004', '1001004'],
-            }),
-            'MAKT': pd.DataFrame({
-                'MATNR': ['10', '20'],
-                'MAKTX': ['COLA RU', 'WATER RU'],
-            }),
-        }
-        mvke = pd.DataFrame({
-            'MATNR': ['10', '10', '20', '20'],
-            'VKORG': ['3600', '3800', '3600', '3800'],
-            'VTWEG': ['01', '01', '01', '01'],
-            'MVGR3': ['CAN', 'CAN', 'CAN', 'PET'],
-            'PRODH': ['H1', 'H1', 'H1', 'H1'],
-        })
-        result = self._run(mvke, 'RPCONF_262.3', 'MVGR3', tables)
-        self.assertIsNone(result['skip_reason'])
-        self.assertEqual([True, True, False, False], list(result['ok_mask']))
-
     def test_finished_goods_description_contains_pack_type(self):
         tables = {
             'MARA': pd.DataFrame({
@@ -1164,8 +1058,8 @@ class MvkeCompletenessTests(unittest.TestCase):
             'MVGR4': ['01', '01', '033', '033', '01'],
         })
         result = self._run(mvke, 'RPCONF_263.5', 'MVGR4', tables)
-        self.assertEqual(['10', '20', '30'], list(result['df']['MATNR']))
-        self.assertEqual([True, False, True], list(result['ok_mask']))
+        self.assertEqual(['10', '20', '30', '50'], list(result['df']['MATNR']))
+        self.assertEqual([True, False, True, True], list(result['ok_mask']))
 
     def test_prodh_must_match_inside_one_sales_org_and_the_ban(self):
         tables = {
@@ -1221,11 +1115,6 @@ class MvkeCompletenessTests(unittest.TestCase):
             'MVGR3': ['CAN', 'CAN', 'CAN', 'CAN', 'CAN'],
             'PRODH': ['H1', 'H1', 'H1', 'H1', 'H1'],
         })
-        brand = self._run(mvke.iloc[:3], 'RPCONF_30.3', 'MVGR1', tables)
-        self.assertEqual(['3600', '3800'], list(brand['df']['VKORG']))
-        self.assertEqual([True, False], list(brand['ok_mask']))
-        self.assertIn('LOOKUP_MATERIAL_DESCRIPTION', brand['df'].columns)
-        self.assertEqual(['COLA RU', 'COLA RU'], list(brand['df']['LOOKUP_MATERIAL_DESCRIPTION']))
         flavour = self._run(pd.DataFrame({
             'MATNR': ['10', '10'],
             'VKORG': ['0001', '3600'],
@@ -1245,9 +1134,16 @@ class MvkeCompletenessTests(unittest.TestCase):
             }),
             'MAKT': pd.DataFrame({'MATNR': ['10'], 'MAKTX': ['COLA']}),
         }
-        without_ru = self._run(mvke.iloc[:3], 'RPCONF_30.3', 'MVGR1', no_ru)
+        without_ru = self._run(pd.DataFrame({
+            'MATNR': ['10', '10'],
+            'VKORG': ['0001', '3600'],
+            'VTWEG': ['01', '01'],
+            'MVGR2': ['F1', 'F2'],
+            'MVGR3': ['CAN', 'CAN'],
+            'PRODH': ['H1', 'H1'],
+        }), 'RPCONF_65.2', 'MVGR2', no_ru)
         self.assertFalse(without_ru.get('no_rows_after_filters'))
-        self.assertEqual(['3600', '3800'], list(without_ru['df']['VKORG']))
+        self.assertEqual(['0001', '3600'], list(without_ru['df']['VKORG']))
         finished = {
             'MARA': pd.DataFrame({
                 'MATNR': ['10', '99'],
@@ -1268,103 +1164,51 @@ class MvkeCompletenessTests(unittest.TestCase):
         self.assertEqual([False], list(ban['ok_mask']))
 
 
-class LocalMvkeRuleTests(unittest.TestCase):
-    def _load(self, mara, makt):
+class CatalogMvkeScopeTests(unittest.TestCase):
+    def test_ktgrm_and_mvgr3_skip_types_removed_from_the_catalog(self):
+        mara = pd.DataFrame({
+            'MATNR': ['10', '20', '30'],
+            'MTART': ['ZFG', 'ZFGA', 'ZRE'],
+            'MATKL': ['100', '100', '100'],
+        })
+        makt = pd.DataFrame({
+            'MATNR': ['10', '20', '30'],
+            'MAKTX': ['COLA', 'ASSET', 'RETURN'],
+        })
+
         def load(name):
             return {'MARA': mara, 'MAKT': makt}.get(name, pd.DataFrame())
-        return load
 
-    def test_local_rules_keep_rows_without_standalone_ru(self):
+        ktgrm = evaluate_rpcomp_149_1(pd.DataFrame({
+            'MATNR': ['10', '20', '30'],
+            'VKORG': ['3600', '3600', '3600'],
+            'KTGRM': [None, None, None],
+        }), 'KTGRM', load)
+        self.assertEqual(['10'], list(ktgrm['df']['MATNR']))
+        mvgr3 = evaluate_rpcomp_262_1(pd.DataFrame({
+            'MATNR': ['10', '20'],
+            'MVGR3': [None, None],
+        }), 'MVGR3', load)
+        self.assertEqual(['10'], list(mvgr3['df']['MATNR']))
+
+    def test_brand_keeps_filled_group_1001022_and_drops_the_empty_one(self):
         mara = pd.DataFrame({
-            'MATNR': ['10', '20'],
-            'MTART': ['ZFG', 'ZFG'],
-            'MATKL': ['100', '100'],
+            'MATNR': ['10', '20', '30'],
+            'MTART': ['ZRW', 'ZRW', 'ZFGA'],
+            'MATKL': ['1001022', '1001024', '100'],
         })
-        makt = pd.DataFrame({
-            'MATNR': ['10', '20'],
-            'SPRAS': ['E', 'E'],
-            'MAKTX': ['COLA RU', 'COLA'],
-        })
-        mvke = pd.DataFrame({
-            'MATNR': ['10', '20'],
-            'VKORG': ['3600', '3600'],
-            'MTPOS': ['NORM', 'NORM'],
-            'MVGR1': ['CIJ', 'CIJ'],
-            'MVGR4': ['450', '450'],
-            'PRAT3': ['X', 'X'],
-        })
-        load = self._load(mara, makt)
-        mtpos = evaluate_rpconf_199_10(mvke, 'MTPOS', load)
-        prat = evaluate_rpconf_282_3(mvke, 'PRAT3', load)
-        self.assertEqual(['10', '20'], list(mtpos['df']['MATNR']))
-        self.assertEqual(['10', '20'], list(prat['df']['MATNR']))
+        makt = pd.DataFrame({'MATNR': ['10', '20', '30'], 'MAKTX': ['RAW', 'RAW', 'ASSET']})
 
-    def test_mtpos_norm_for_finished_goods(self):
-        mara = pd.DataFrame({'MATNR': ['10', '20'], 'MTART': ['ZFG', 'ZSF'], 'MATKL': ['100', '100']})
-        makt = pd.DataFrame({'MATNR': ['10', '20'], 'MAKTX': ['COLA RU', 'SYRUP RU']})
-        mvke = pd.DataFrame({'MATNR': ['10', '10', '20'], 'MTPOS': ['NORM', 'ZRAW', None]})
-        result = evaluate_rpconf_199_10(mvke, 'MTPOS', self._load(mara, makt))
-        self.assertIsNone(result['skip_reason'])
-        self.assertEqual(['10', '10'], list(result['df']['MATNR']))
+        def load(name):
+            return {'MARA': mara, 'MAKT': makt}.get(name, pd.DataFrame())
+
+        result = evaluate_rpcomp_30_1(pd.DataFrame({
+            'MATNR': ['10', '10', '20', '30'],
+            'MVGR1': [None, 'BB', None, None],
+            'MVGR3': ['CAN', 'CAN', 'CAN', 'CAN'],
+        }), 'MVGR1', load)
+        self.assertEqual(['10', '20'], list(result['df']['MATNR']))
         self.assertEqual([True, False], list(result['ok_mask']))
-
-    def test_prat3_juice_requires_x(self):
-        mara = pd.DataFrame({'MATNR': ['10', '20'], 'MTART': ['ZFG', 'ZFG'], 'MATKL': ['100', '100']})
-        makt = pd.DataFrame({'MATNR': ['10', '20'], 'MAKTX': ['JUICE RU', 'COLA RU']})
-        mvke = pd.DataFrame({
-            'MATNR': ['10', '10', '10', '20'],
-            'MVGR1': ['CIJ', 'CIJ', 'CIJ', 'OTH'],
-            'MVGR4': ['450', '450', '450', '450'],
-            'PRAT3': [None, 'X', 'Y', 'X'],
-        })
-        result = evaluate_rpconf_282_3(mvke, 'PRAT3', self._load(mara, makt))
-        self.assertEqual(['10', '10', '10'], list(result['df']['MATNR']))
-        self.assertEqual([False, True, False], list(result['ok_mask']))
-
-    def test_prat2_core_pack_lists(self):
-        mara = pd.DataFrame({'MATNR': ['10'], 'MTART': ['ZFG'], 'MATKL': ['100']})
-        makt = pd.DataFrame({'MATNR': ['10'], 'MAKTX': ['COLA RU']})
-        short = pd.DataFrame({
-            'MATNR': ['10'], 'PRODH': ['010100120972097'], 'MVGR4': ['117'], 'PRAT2': ['X'],
-        })
-        wide = evaluate_rpconf_282_6(short, 'PRAT2', self._load(mara, makt))
-        narrow = evaluate_rpconf_282_5(short, 'PRAT2', self._load(mara, makt))
-        self.assertEqual(['10'], list(wide['df']['MATNR']))
-        self.assertEqual([True], list(wide['ok_mask']))
-        self.assertTrue(narrow.get('no_rows_after_filters'))
-
-    def test_zmm_brand_and_ktgrm_values(self):
-        mara = pd.DataFrame({
-            'MATNR': ['10', '20', '30', '40'],
-            'MTART': ['ZMM', 'ZMM', 'ZRW', 'ZSF'],
-            'MATKL': ['1003004', '1003003', '100', '100'],
-        })
-        makt = pd.DataFrame({
-            'MATNR': ['10', '20', '30', '40'],
-            'MAKTX': ['STRAW RU', 'CUP RU', 'RAW RU', 'SYRUP RU'],
-        })
-        brand = pd.DataFrame({'MATNR': ['10', '10', '20'], 'MVGR1': ['YYY', 'ZZZ', None]})
-        straws = evaluate_rpcomp_30_2(brand, 'MVGR1', self._load(mara, makt))
-        self.assertEqual(['10'], list(straws['df']['MATNR']))
-        self.assertEqual([True], list(straws['ok_mask']))
-        empty_brand = evaluate_rpcomp_30_2(pd.DataFrame({'MATNR': ['10'], 'MVGR1': [None]}), 'MVGR1', self._load(mara, makt))
-        self.assertEqual([False], list(empty_brand['ok_mask']))
-        cups = evaluate_rpcomp_30_7(pd.DataFrame({'MATNR': ['20'], 'MVGR1': ['YA2']}), 'MVGR1', self._load(mara, makt))
-        self.assertEqual([True], list(cups['ok_mask']))
-        ktgrm = pd.DataFrame({
-            'MATNR': ['30', '40', '40'],
-            'VKORG': ['3600', '3600', '3900'],
-            'KTGRM': ['35', 'C1', '35'],
-        })
-        zrw = evaluate_rpconf_149_10(ktgrm, 'KTGRM', self._load(mara, makt))
-        zsf_c1 = evaluate_rpconf_149_11(ktgrm, 'KTGRM', self._load(mara, makt))
-        zsf_35 = evaluate_rpconf_149_12(ktgrm, 'KTGRM', self._load(mara, makt))
-        self.assertEqual(['30'], list(zrw['df']['MATNR']))
-        self.assertEqual([True], list(zrw['ok_mask']))
-        self.assertEqual(['40'], list(zsf_c1['df']['MATNR']))
-        self.assertEqual([True], list(zsf_c1['ok_mask']))
-        self.assertEqual(['40'], list(zsf_35['df']['MATNR']))
-        self.assertEqual([True], list(zsf_35['ok_mask']))
 
 
 class EmptyMaraMmstaFilterTests(unittest.TestCase):
@@ -1383,7 +1227,7 @@ class EmptyMaraMmstaFilterTests(unittest.TestCase):
             return {'MARA': mara, 'MAKT': makt}.get(name, pd.DataFrame())
 
         mvke = pd.DataFrame({'MATNR': ['10', '20'], 'MTPOS': ['NORM', 'NORM']})
-        result = evaluate_material_rule(mvke, 'MVKE', 'RPCONF_199.10', 'MTPOS', load)
+        result = evaluate_material_rule(mvke, 'MVKE', 'RPCOMP_199.1', 'MTPOS', load)
         self.assertEqual(['10'], list(result['df']['MATNR']))
         mara_rule = evaluate_material_rule(mara, 'MARA', 'RPCONF_166.1', 'MEINS', load)
         self.assertEqual(['10'], list(mara_rule['df']['MATNR']))
@@ -1392,9 +1236,9 @@ class EmptyMaraMmstaFilterTests(unittest.TestCase):
 class SmallScopeCommentTests(unittest.TestCase):
     def test_small_scope_names_the_rule_condition_and_the_funnel(self):
         stats = {'input': 228306, 'after_ru': 2140, 'after_abp': 2140, 'evaluated': 13}
-        brand = format_small_scope_comment('RPCONF_30.3', stats)
+        brand = format_small_scope_comment('RPCONF_30.5', stats)
         flavour = format_small_scope_comment('RPCONF_65.2', {**stats, 'evaluated': 35})
-        wide = format_small_scope_comment('RPCONF_30.3', {**stats, 'evaluated': 737})
+        wide = format_small_scope_comment('RPCONF_30.5', {**stats, 'evaluated': 737})
         self.assertIn('13', brand)
         self.assertIn('228 306', brand)
         self.assertIn('2 140', brand)

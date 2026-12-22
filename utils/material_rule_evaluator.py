@@ -30,10 +30,7 @@ MARA_RULE_CODES = frozenset({
     'RPCONF_196.16',
     'RPCONF_253.16',
     'RPCONF_253.17',
-    'RPCONF_253.4',
-    'RPCONF_265.1',
     'RPCONF_293.1',
-    'RPCONF_371.1',
     'RPCONF_371.5',
     'RPCONF_6.2',
     'RPCONF_77.1',
@@ -46,21 +43,18 @@ MARC_RULE_CODES = frozenset({
 })
 MVKE_RULE_CODES = frozenset({
     'RPCOMP_149.1', 'RPCOMP_153.1', 'RPCOMP_199.1', 'RPCOMP_252.1', 'RPCOMP_262.1',
-    'RPCOMP_263.1', 'RPCOMP_264.1', 'RPCOMP_290.1', 'RPCOMP_30.1', 'RPCOMP_30.2',
-    'RPCOMP_30.7', 'RPCOMP_65.1',
-    'RPCONF_149.8', 'RPCONF_149.10', 'RPCONF_149.11', 'RPCONF_149.12',
-    'RPCONF_199.6', 'RPCONF_199.7', 'RPCONF_199.8', 'RPCONF_199.9', 'RPCONF_199.10', 'RPCONF_199.11',
-    'RPCONF_282.2', 'RPCONF_282.3', 'RPCONF_282.4', 'RPCONF_282.5', 'RPCONF_282.6',
+    'RPCOMP_263.1', 'RPCOMP_264.1', 'RPCOMP_290.1', 'RPCOMP_30.1', 'RPCOMP_65.1',
+    'RPCONF_199.6', 'RPCONF_199.7', 'RPCONF_199.8', 'RPCONF_199.9',
     'RPCONF_290.1',
-    'RPCONF_149.9', 'RPCONF_153.2', 'RPCONF_153.3', 'RPCONF_153.4', 'RPCONF_252.1',
-    'RPCONF_262.3', 'RPCONF_262.5', 'RPCONF_262.6', 'RPCONF_263.2', 'RPCONF_263.5',
-    'RPCONF_263.6', 'RPCONF_264.6', 'RPCONF_290.3', 'RPCONF_290.4', 'RPCONF_30.3',
+    'RPCONF_153.2', 'RPCONF_153.3', 'RPCONF_153.4', 'RPCONF_252.1',
+    'RPCONF_262.5', 'RPCONF_262.6', 'RPCONF_263.5',
+    'RPCONF_263.6', 'RPCONF_264.6', 'RPCONF_290.3', 'RPCONF_290.4',
     'RPCONF_30.4', 'RPCONF_30.5', 'RPCONF_30.6', 'RPCONF_65.2', 'RPCONF_65.3',
 })
 MVKE_PENDING_RULES = frozenset({
-    'RPCONF_149.9', 'RPCONF_153.2', 'RPCONF_153.3', 'RPCONF_153.4', 'RPCONF_252.1',
-    'RPCONF_262.3', 'RPCONF_262.5', 'RPCONF_262.6', 'RPCONF_263.2', 'RPCONF_263.5',
-    'RPCONF_263.6', 'RPCONF_264.6', 'RPCONF_290.3', 'RPCONF_290.4', 'RPCONF_30.3',
+    'RPCONF_153.2', 'RPCONF_153.3', 'RPCONF_153.4', 'RPCONF_252.1',
+    'RPCONF_262.5', 'RPCONF_262.6', 'RPCONF_263.5',
+    'RPCONF_263.6', 'RPCONF_264.6', 'RPCONF_290.3', 'RPCONF_290.4',
     'RPCONF_30.4', 'RPCONF_30.5', 'RPCONF_30.6', 'RPCONF_65.2', 'RPCONF_65.3',
 })
 MATERIAL_RULE_CODES = MARA_RULE_CODES | MAKT_RULE_CODES | AUSP_RULE_CODES | MARC_RULE_CODES | MVKE_RULE_CODES
@@ -137,10 +131,7 @@ ERROR_DESCRIPTIONS = {
     'RPCONF_196.16': 'MTPOS_MARA must be ZCVI for ZFGC, MATKL 1111005, brand ZDY/Z0B and KTGRM F8.',
     'RPCONF_253.16': 'Material description must match the configured description of its material group.',
     'RPCONF_253.17': 'MATKL must be an allowed material group for the material type.',
-    'RPCONF_253.4': 'MATKL for MTART ZFGC must be 1111005.',
-    'RPCONF_265.1': 'MHDRZ must be less than or equal to MHDHB for Finished Goods.',
     'RPCONF_293.1': 'PAL conversion factor must match the reference packaging material.',
-    'RPCONF_371.1': 'GEWEI must be KG for Finished Goods.',
     'RPCONF_371.5': 'GEWEI and NTGEW must match the material-group weight configuration.',
     'RPCONF_6.2': 'BRGEW must be greater than or equal to NTGEW for MTART ZNVL/ZSF/ZRW.',
     'RPCONF_77.1': 'NTGEW converted to grams must equal AUSP SPR_MM_WEIGHT for MTART ZSF/ZRW.',
@@ -150,8 +141,8 @@ ERROR_DESCRIPTIONS = {
     'RPCONF_284.1': 'DISMM must be ND when MARA.MSTAE=99, otherwise X0 or ND, for finished and semi-finished materials. Empty DISMM is out of scope.',
     'RPCONF_284.2': 'DISMM must be ZB, PD or ND for MTART ZSPS. Empty DISMM is out of scope.',
     'RPCOMP_148.1': 'MAABC must be filled for MTART ZFG/ZFGS/ZFGC/ZNVM when MMSTA is not 99, 98 or 97 and the MARA description is not ABP.',
-    'RPCOMP_284.1': 'DISMM must be filled for the listed material types when the description has a standalone RU and is not ABP.',
-    'RPCOMP_288.1': 'BESKZ must be filled for the listed material types when the description has a standalone RU and is not ABP.',
+    'RPCOMP_284.1': 'DISMM must be filled for the listed material types when the description is not ABP.',
+    'RPCOMP_288.1': 'BESKZ must be filled for the listed material types when the description is not ABP.',
     'RPCOMP_149.1': 'KTGRM must be filled for the listed material types when VKORG is not 0001 and MATKL is not 1110000.',
     'RPCOMP_153.1': 'ZZ_KONDM must be filled for ZFG* on sales org 0001 and distribution channel 01 when the product hierarchy is in scope.',
     'RPCOMP_199.1': 'MTPOS must be filled when MTART is not ZCDS.',
@@ -162,24 +153,11 @@ ERROR_DESCRIPTIONS = {
     'RPCOMP_290.1': 'PRODH must be filled for finished goods, ZRW and ZSF.',
     'RPCOMP_30.1': 'MVGR1 must be filled for the finished-goods, syrup and raw-material scope.',
     'RPCOMP_65.1': 'MVGR2 must be filled for the finished-goods, syrup and raw-material scope.',
-    'RPCONF_149.8': 'KTGRM must be 20 or 86 for MTART ZSPS when VKORG is not 0001 and MATKL is not 1110000.',
     'RPCONF_199.6': 'MTPOS must be NORM, ZFGR, ZCVI or ZFGM for MTART ZNVM.',
     'RPCONF_199.7': 'MTPOS must be ZEIS, LEIS, NORM, ZLIS or LEIC for MTART ZSV.',
     'RPCONF_199.8': 'MTPOS must be LEIS for MTART ZSTL.',
     'RPCONF_199.9': 'MTPOS must be ZSPS on channel 02 and ZCSM on channel 04 for MTART ZSPS.',
-    'RPCONF_282.2': 'PRAT1 must be X when a finished-goods description contains (C).',
-    'RPCONF_282.3': 'PRAT3 must be X for finished goods with brand CIJ and pack size 450.',
-    'RPCONF_282.4': 'PRAT2 must be X for finished goods with brand CIJ and pack size 450.',
-    'RPCONF_282.5': 'PRAT2 must be X for finished goods in the Russia core hierarchy and pack sizes.',
-    'RPCONF_282.6': 'PRAT2 must be X for finished goods in the Russia core hierarchy and the wider pack-size list.',
     'RPCONF_290.1': 'PRODH must be 0205 for MTART ZSF and ZSFT.',
-    'RPCONF_199.10': 'MTPOS must be NORM for MTART ZFG, ZFGS and ZFGC.',
-    'RPCONF_199.11': 'MTPOS must be ZRAW for MTART ZRW and ZSF.',
-    'RPCOMP_30.2': 'MVGR1 must be YYY for MTART ZMM and MATKL 1003004.',
-    'RPCOMP_30.7': 'MVGR1 must be YYY, YA2 or YA3 for MTART ZMM and MATKL 1003003.',
-    'RPCONF_149.10': 'KTGRM must be 35 for MTART ZRW when VKORG is not 0001 and MATKL is not 1110000.',
-    'RPCONF_149.11': 'KTGRM must be C1 for MTART ZSF when VKORG is 3600 and MATKL is not 1110000.',
-    'RPCONF_149.12': 'KTGRM must be 35 for MTART ZSF when VKORG is not 3600 and MATKL is not 1110000.',
 }
 
 SMALL_SCOPE_MAX_ROWS = 100
@@ -221,10 +199,7 @@ SCOPE_IN_WORDS = {
     'RPCONF_196.16': 'ZFGC, группа 1111005, бренд ZDY или Z0B, KTGRM F8, MTPOS_MARA заполнен.',
     'RPCONF_253.16': 'группа материалов есть в справочнике описаний.',
     'RPCONF_253.17': 'описание без ABP, MATKL заполнен.',
-    'RPCONF_253.4': 'ZFGC, MATKL заполнен.',
-    'RPCONF_265.1': 'готовая продукция, MHDRZ заполнен.',
     'RPCONF_293.1': 'ZFG/ZFGS/ZFGC, RMATP заполнен, у материала и эталона есть PAL.',
-    'RPCONF_371.1': 'готовая продукция, GEWEI заполнен.',
     'RPCONF_371.5': 'группа есть в справочнике веса, NTGEW заполнен и не отрицательный.',
     'RPCONF_6.2': 'ZNVL, ZSF или ZRW, BRGEW и NTGEW заполнены и не равны 0.',
     'RPCONF_77.1': 'ZSF или ZRW, NTGEW заполнен и не равен 0, вес AUSP найден.',
@@ -249,44 +224,24 @@ SCOPE_IN_WORDS = {
     'RPCOMP_290.1': 'готовая продукция, ZRW и ZSF.',
     'RPCOMP_30.1': 'готовая продукция, сиропы и сырьё, для которых бренд обязателен.',
     'RPCOMP_65.1': 'готовая продукция, сиропы и сырьё, для которых вкус обязателен.',
-    'RPCOMP_30.2': 'ZMM и группа 1003004.',
-    'RPCOMP_30.7': 'ZMM и группа 1003003.',
-    'RPCONF_149.8': 'ZSPS, сбытовая не 0001, группа материалов заполнена и не 1110000.',
-    'RPCONF_149.9': 'ZRW и ZST, сбытовая не 0001, каналы 01 и 04.',
-    'RPCONF_149.10': 'ZRW, сбытовая не 0001, группа материалов заполнена и не 1110000.',
-    'RPCONF_149.11': 'ZSF, сбытовая 3600, группа материалов заполнена и не 1110000.',
-    'RPCONF_149.12': 'ZSF, сбытовая не 3600, группа материалов заполнена и не 1110000.',
     'RPCONF_199.6': 'ZNVM, MTPOS заполнен.',
     'RPCONF_199.7': 'ZSV, MTPOS заполнен.',
     'RPCONF_199.8': 'ZSTL, MTPOS заполнен.',
     'RPCONF_199.9': 'ZSPS, канал 02 или 04, MTPOS заполнен.',
-    'RPCONF_199.10': 'ZFG, ZFGS или ZFGC, MTPOS заполнен.',
-    'RPCONF_199.11': 'ZRW или ZSF, MTPOS заполнен.',
-    'RPCONF_282.2': 'готовая продукция ZFG*, в английском описании есть (C).',
-    'RPCONF_282.3': 'готовая продукция, бренд CIJ и размер упаковки 450, флаг PRAT3.',
-    'RPCONF_282.4': 'готовая продукция, бренд CIJ и размер упаковки 450, флаг PRAT2.',
-    'RPCONF_282.5': 'готовая продукция в российской базовой иерархии и заданных размерах упаковки.',
-    'RPCONF_282.6': 'готовая продукция в российской базовой иерархии и расширенном списке размеров упаковки.',
     'RPCONF_290.1': 'ZSF или ZSFT, PRODH заполнен.',
     'RPCONF_153.2': 'ZFG* на сбытовой 0001 и канале 01, иерархия и размер упаковки в кейсах 749 мл/г.',
     'RPCONF_153.3': 'ZFG* на сбытовой 0001 и канале 01, иерархия и размер упаковки в кейсах 750 мл.',
     'RPCONF_153.4': 'ZFG* на сбытовой 0001 и канале 01, иерархия в кейсах 999 мл/г, кофе или бренда.',
-    'RPCONF_252.1': 'ZFG* на сбытовой 0001 и канале 01, строка попала в один из кейсов KONDM.',
-    'RPCONF_262.3': f'{_SYRUP_SCOPE}; тип упаковки и PRODH заполнены, пара одна на материал по всем сбытовым.',
-    'RPCONF_262.5': 'готовая продукция ZFG*, тип упаковки заполнен, иерархия не в списке исключений.',
+    'RPCONF_252.1': 'ZFG, ZFGS или ZFGC на сбытовой 0001 и канале 01, строка попала в один из кейсов KONDM.',
+    'RPCONF_262.5': 'готовая продукция ZFG*, тип упаковки заполнен, PRODH не 01049992999.',
     'RPCONF_262.6': 'готовая продукция на сбытовой 0001 и канале 01, у материала заполнен BAN.',
-    'RPCONF_263.2': f'{_SYRUP_SCOPE}; размер упаковки и PRODH заполнены, пара одна на материал по всем сбытовым.',
-    'RPCONF_263.5': 'готовая продукция на сбытовой 0001 и канале 01, размер есть в GROES или VOLUM.',
+    'RPCONF_263.5': 'готовая продукция, размер упаковки заполнен, иерархия не в списке исключений, объём есть в GROES или VOLUM.',
     'RPCONF_263.6': 'готовая продукция на сбытовой 0001 и канале 01, у материала заполнен BAN.',
     'RPCONF_264.6': 'готовая продукция на сбытовой 0001 и канале 01, у материала заполнен BAN.',
     'RPCONF_290.3': 'PRODH заполнен и не в списке исключённых иерархий, сбытовая заполнена.',
     'RPCONF_290.4': 'PRODH заполнен, у материала заполнен BAN на той же сбытовой и канале.',
-    'RPCONF_30.3': (
-        f'{_SYRUP_SCOPE}; строка вне сбытовой 0001, бренд и полный PRODH заполнены, '
-        'у материала есть эталон этой пары на 0001.'
-    ),
     'RPCONF_30.4': 'готовая продукция на сбытовой 0001 и канале 01, бренд заполнен, у материала заполнен BAN.',
-    'RPCONF_30.5': 'готовая продукция вне сбытовой 0001, бренд и уровень L4 иерархии заполнены, эталон есть на 0001.',
+    'RPCONF_30.5': 'ZFG, ZFGS или ZFGC вне сбытовой 0001, бренд и уровень L4 иерархии заполнены, эталон есть на 0001.',
     'RPCONF_30.6': 'готовая продукция вне сбытовой 0001 с кодом BPP, бренд заполнен, эталон есть на 0001.',
     'RPCONF_65.2': (
         f'{_SYRUP_SCOPE}; вкус и PRODH заполнены. '
@@ -776,33 +731,8 @@ def evaluate_mara_rule(
     if rc == 'RPCONF_253.17':
         return _evaluate_type_group_mapping(work, stats, rc, mtart, matkl, matkl_col)
 
-    if rc == 'RPCONF_253.4':
-        scope = mtart.eq('ZFGC') & _filled(work[value_col])
-        scoped = work.loc[scope].copy()
-        ok = _codes(scoped[value_col]).eq('1111005')
-        return _finish_mara(scoped, ok, rc, stats)
-
-    if rc == 'RPCONF_265.1':
-        total_col = find_col(work, ('MHDHB', 'total_shelf_life'))
-        if not total_col:
-            return _empty_result(f'{rc}: MARA.MHDHB не найден', stats)
-        remaining = pd.to_numeric(work[value_col], errors='coerce')
-        total = pd.to_numeric(work[total_col], errors='coerce')
-        scope = mtart.isin(FINISHED_GOODS_TYPES) & remaining.notna() & total.notna()
-        scoped = work.loc[scope].copy()
-        ok = pd.to_numeric(scoped[value_col], errors='coerce').le(
-            pd.to_numeric(scoped[total_col], errors='coerce')
-        )
-        return _finish_mara(scoped, ok, rc, stats)
-
     if rc == 'RPCONF_293.1':
         return _evaluate_pal_reference(work, stats, rc, load, mtart, matnr, value_col)
-
-    if rc == 'RPCONF_371.1':
-        scope = mtart.isin(FINISHED_GOODS_TYPES) & _filled(work[value_col])
-        scoped = work.loc[scope].copy()
-        ok = _codes(scoped[value_col]).eq('KG')
-        return _finish_mara(scoped, ok, rc, stats)
 
     if rc == 'RPCONF_371.5':
         return _evaluate_weight_range(work, stats, rc, matkl, matkl_col, value_col)
@@ -1889,7 +1819,7 @@ def evaluate_rpconf_284_2(
 
 
 KTGRM_MATERIAL_TYPES = frozenset({
-    'ZFG', 'ZFGS', 'ZFGC', 'ZFGA', 'ZFGM', 'ZNVM', 'ZRE', 'ZSF', 'ZSV', 'ZSTL', 'ZRW',
+    'ZFG', 'ZFGS', 'ZFGC', 'ZNVM', 'ZSF', 'ZSV', 'ZSTL', 'ZRW',
 })
 SS_SM_HIERARCHY_L4 = frozenset({
     '01010012001', '01010012015', '01010012117', '01010012123', '01010012031',
@@ -2029,7 +1959,6 @@ def evaluate_rpcomp_149_1(
         material_type.isin(KTGRM_MATERIAL_TYPES)
         & sales_org.ne('')
         & sales_org.ne('0001')
-        & material_group.ne('')
         & material_group.ne('1110000')
     )
     scoped = work.loc[scope].copy()
@@ -2134,6 +2063,7 @@ def evaluate_rpcomp_252_1(
 
 
 MVGR3_FINISHED_TYPES = frozenset({'ZFG', 'ZFGS', 'ZFGC', 'ZFGA', 'ZFGM', 'ZNVM'})
+MVGR_CATALOG_FINISHED_TYPES = frozenset({'ZFG', 'ZFGS', 'ZFGC', 'ZNVM'})
 MVGR3_SEMI_TYPES = frozenset({'ZSF', 'ZNVL'})
 MVGR3_SEMI_GROUPS = frozenset({'1001009', '1003012'})
 
@@ -2153,7 +2083,7 @@ def evaluate_rpcomp_262_1(
         return _empty_result(f'{rc}: MVKE.MVGR3 не найден', stats)
     material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
     material_group = work['LOOKUP_MATERIAL_GROUP'].astype(str).str.strip().str.upper()
-    scope = material_type.isin(MVGR3_FINISHED_TYPES) | (
+    scope = material_type.isin(MVGR_CATALOG_FINISHED_TYPES) | (
         material_type.isin(MVGR3_SEMI_TYPES) & material_group.isin(MVGR3_SEMI_GROUPS)
     )
     scoped = work.loc[scope].copy()
@@ -2164,19 +2094,38 @@ def evaluate_rpcomp_262_1(
     return _result(scoped, ok, rc, stats)
 
 
-MVGR_BRAND_GROUPS = frozenset({'1001004', '1001022', '1001024'})
-
-
-def _mvke_brand_flavour_scope(work: pd.DataFrame) -> pd.Series:
+def _mvke_brand_base_scope(work: pd.DataFrame) -> pd.Series:
     material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
     material_group = work['LOOKUP_MATERIAL_GROUP'].astype(str).str.strip().str.upper()
     pack_col = find_col(work, ('MVGR3', 'pack_type_code'))
     pack = _codes(work[pack_col]) if pack_col else pd.Series('', index=work.index)
-    finished = material_type.isin(MVGR3_FINISHED_TYPES)
+    finished = material_type.isin(MVGR_CATALOG_FINISHED_TYPES)
     syrup = material_type.isin({'ZSF', 'ZNVL'}) & material_group.eq('1001009') & pack.eq('ZSY')
-    raw = material_type.eq('ZRW') & material_group.isin(MVGR_BRAND_GROUPS)
+    return finished | syrup
+
+
+def _mvke_brand_error_scope(work: pd.DataFrame) -> pd.Series:
+    material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
+    material_group = work['LOOKUP_MATERIAL_GROUP'].astype(str).str.strip().str.upper()
+    raw = material_type.eq('ZRW') & material_group.isin({'1001004', '1001024'})
+    nvl = material_type.eq('ZNVL') & material_group.eq('1001024')
+    return _mvke_brand_base_scope(work) | raw | nvl
+
+
+def _mvke_brand_success_scope(work: pd.DataFrame) -> pd.Series:
+    material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
+    material_group = work['LOOKUP_MATERIAL_GROUP'].astype(str).str.strip().str.upper()
+    raw = material_type.eq('ZRW') & material_group.isin({'1001004', '1001022', '1001024'})
     nvl = material_type.eq('ZNVL') & material_group.isin({'1001022', '1001024'})
-    return finished | syrup | raw | nvl
+    return _mvke_brand_base_scope(work) | raw | nvl
+
+
+def _mvke_flavour_scope(work: pd.DataFrame) -> pd.Series:
+    material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
+    material_group = work['LOOKUP_MATERIAL_GROUP'].astype(str).str.strip().str.upper()
+    raw = material_type.eq('ZRW') & material_group.isin({'1001004', '1001024'})
+    nvl = material_type.eq('ZNVL') & material_group.eq('1001024')
+    return _mvke_brand_base_scope(work) | raw | nvl
 
 
 def _evaluate_mvke_completeness(mvke, value_col, loader, rule_code, column_names, scope_mask, missing, exclude_abp):
@@ -2198,7 +2147,7 @@ def evaluate_rpcomp_263_1(mvke, value_col, loader):
     def scope(work):
         material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
         material_group = work['LOOKUP_MATERIAL_GROUP'].astype(str).str.strip().str.upper()
-        return material_type.isin(MVGR3_FINISHED_TYPES) | (
+        return material_type.isin(MVGR_CATALOG_FINISHED_TYPES) | (
             material_type.isin(MVGR3_SEMI_TYPES) & material_group.eq('1003012')
         )
     return _evaluate_mvke_completeness(
@@ -2220,7 +2169,7 @@ def evaluate_rpcomp_264_1(mvke, value_col, loader):
 def evaluate_rpcomp_290_1(mvke, value_col, loader):
     def scope(work):
         material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
-        return material_type.isin(MVGR3_FINISHED_TYPES | {'ZRW', 'ZSF'})
+        return material_type.isin(MVGR_CATALOG_FINISHED_TYPES | {'ZRW', 'ZSF'})
     return _evaluate_mvke_completeness(
         mvke, value_col, loader, 'RPCOMP_290.1', ('PRODH', 'product_hierarchy_code'),
         scope, 'MVKE.PRODH не найден', False,
@@ -2228,44 +2177,28 @@ def evaluate_rpcomp_290_1(mvke, value_col, loader):
 
 
 def evaluate_rpcomp_30_1(mvke, value_col, loader):
-    return _evaluate_mvke_completeness(
-        mvke, value_col, loader, 'RPCOMP_30.1', ('MVGR1', 'brand_code'),
-        _mvke_brand_flavour_scope, 'MVKE.MVGR1 не найден', False,
-    )
+    rc = 'RPCOMP_30.1'
+    work, stats, skip = _mvke_with_material_context(mvke, loader, rc, exclude_abp=False)
+    stats['evaluated'] = 0
+    if skip:
+        return _empty_result(skip, stats)
+    brand_col = value_col if value_col in work.columns else find_col(work, ('MVGR1', 'brand_code'))
+    if not brand_col:
+        return _empty_result(f'{rc}: MVKE.MVGR1 не найден', stats)
+    filled = _filled(work[brand_col])
+    scope = (_mvke_brand_error_scope(work) & ~filled) | (_mvke_brand_success_scope(work) & filled)
+    scoped = work.loc[scope].copy()
+    stats['evaluated'] = len(scoped)
+    if scoped.empty:
+        return _no_rows_after_filters(f'{rc}: нет строк MVKE после фильтров', stats)
+    return _result(scoped, _filled(scoped[brand_col]), rc, stats)
 
 
 def evaluate_rpcomp_65_1(mvke, value_col, loader):
     return _evaluate_mvke_completeness(
         mvke, value_col, loader, 'RPCOMP_65.1', ('MVGR2', 'flavour_code'),
-        _mvke_brand_flavour_scope, 'MVKE.MVGR2 не найден', False,
+        _mvke_flavour_scope, 'MVKE.MVGR2 не найден', False,
     )
-
-
-def evaluate_rpconf_149_8(mvke, value_col, loader):
-    rc = 'RPCONF_149.8'
-    work, stats, skip = _mvke_with_material_context(mvke, loader, rc)
-    stats['evaluated'] = 0
-    if skip:
-        return _empty_result(skip, stats)
-    ktgrm_col = value_col if value_col in work.columns else find_col(work, ('KTGRM', 'account_assignmnet_group_code', 'account_assignment_group_code'))
-    vkorg_col = find_col(work, ('VKORG', 'sales_org_code', 'SALES_ORG'))
-    if not ktgrm_col or not vkorg_col:
-        return _empty_result(f'{rc}: MVKE.KTGRM/VKORG не найдены', stats)
-    material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
-    material_group = work['LOOKUP_MATERIAL_GROUP'].astype(str).str.strip().str.upper()
-    sales_org = _zfill_code(work[vkorg_col], 4)
-    scope = (
-        _filled(work[ktgrm_col])
-        & material_type.eq('ZSPS')
-        & sales_org.ne('0001')
-        & material_group.ne('1110000')
-    )
-    scoped = work.loc[scope].copy()
-    stats['evaluated'] = len(scoped)
-    if scoped.empty:
-        return _no_rows_after_filters(f'{rc}: нет строк MVKE в scope KTGRM ZSPS', stats)
-    ok = _codes(scoped[ktgrm_col]).isin({'86', '20'})
-    return _result(scoped, ok, rc, stats)
 
 
 def _evaluate_mtpos_allowed(mvke, value_col, loader, rule_code, material_type_code, allowed, exclude_abp=True):
@@ -2302,20 +2235,6 @@ def evaluate_rpconf_199_8(mvke, value_col, loader):
     return _evaluate_mtpos_allowed(mvke, value_col, loader, 'RPCONF_199.8', 'ZSTL', frozenset({'LEIS'}))
 
 
-def evaluate_rpconf_199_10(mvke, value_col, loader):
-    return _evaluate_mtpos_allowed(
-        mvke, value_col, loader, 'RPCONF_199.10',
-        frozenset({'ZFG', 'ZFGS', 'ZFGC'}), frozenset({'NORM'}),
-    )
-
-
-def evaluate_rpconf_199_11(mvke, value_col, loader):
-    return _evaluate_mtpos_allowed(
-        mvke, value_col, loader, 'RPCONF_199.11',
-        frozenset({'ZRW', 'ZSF'}), frozenset({'ZRAW'}), exclude_abp=False,
-    )
-
-
 def evaluate_rpconf_199_9(mvke, value_col, loader):
     rc = 'RPCONF_199.9'
     work, stats, skip = _mvke_with_material_context(mvke, loader, rc)
@@ -2337,188 +2256,6 @@ def evaluate_rpconf_199_9(mvke, value_col, loader):
     channel = _zfill_code(scoped[vtweg_col], 2)
     ok = (channel.eq('02') & mtpos.eq('ZSPS')) | (channel.eq('04') & mtpos.eq('ZCSM'))
     return _result(scoped, ok, rc, stats)
-
-
-def evaluate_rpconf_282_2(mvke, value_col, loader):
-    rc = 'RPCONF_282.2'
-    work, stats, skip = _mvke_with_material_context(mvke, loader, rc)
-    stats['evaluated'] = 0
-    if skip:
-        return _empty_result(skip, stats)
-    flag_col = value_col if value_col in work.columns else find_col(work, ('PRAT1', 'promotion_flag'))
-    if not flag_col:
-        return _empty_result(f'{rc}: MVKE.PRAT1 не найден', stats)
-    material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
-    description = work['LOOKUP_MATERIAL_DESCRIPTION'].astype(str)
-    scope = material_type.str.startswith('ZFG') & description.str.contains(r'\(C\)', regex=True, na=False)
-    scoped = work.loc[scope].copy()
-    stats['evaluated'] = len(scoped)
-    if scoped.empty:
-        return _no_rows_after_filters(f'{rc}: нет строк MVKE с (C) в наименовании', stats)
-    ok = _codes(scoped[flag_col]).eq('X')
-    return _result(scoped, ok, rc, stats)
-
-
-RU_JUICE_PACK = frozenset({'450'})
-RU_CORE_HIERARCHY = frozenset({
-    '010100120972097', '010100120412042', '010100120412041', '010100120152015', '010100120932093',
-})
-RU_CORE_PACK = frozenset({'492', '036', '040', '044', '045', '500', '450', '051'})
-RU_CORE_PACK_WIDE = RU_CORE_PACK | frozenset({'117', '493', '525', '058'})
-
-
-def _pack_size_codes(series: pd.Series) -> pd.Series:
-    def _one(value: str) -> str:
-        if value.isdigit():
-            return value.zfill(3)
-        return value
-
-    return _codes(series).map(_one)
-
-
-def _evaluate_prat_x(
-    mvke, value_col, loader, rule_code, column_names,
-    brand_codes, hierarchies, pack_sizes,
-):
-    work, stats, skip = _mvke_with_material_context(mvke, loader, rule_code)
-    stats['evaluated'] = 0
-    if skip:
-        return _empty_result(skip, stats)
-    flag_col = value_col if value_col in work.columns else find_col(work, column_names)
-    pack_col = find_col(work, ('MVGR4', 'pack_size_code'))
-    if not flag_col:
-        return _empty_result(f'{rule_code}: {column_names[0]} не найден', stats)
-    if not pack_col:
-        return _empty_result(f'{rule_code}: MVKE.MVGR4 не найден', stats)
-    material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
-    scope = material_type.str.startswith('ZFG') & _pack_size_codes(work[pack_col]).isin(pack_sizes)
-    if brand_codes:
-        brand_col = find_col(work, ('MVGR1', 'brand_code'))
-        if not brand_col:
-            return _empty_result(f'{rule_code}: MVKE.MVGR1 не найден', stats)
-        scope = scope & _codes(work[brand_col]).isin(brand_codes)
-    if hierarchies:
-        prodh_col = find_col(work, ('PRODH', 'product_hierarchy_code'))
-        if not prodh_col:
-            return _empty_result(f'{rule_code}: MVKE.PRODH не найден', stats)
-        prodh = _codes(work[prodh_col])
-        hit = pd.Series(False, index=work.index)
-        for code in hierarchies:
-            hit = hit | prodh.eq(code) | prodh.str.startswith(code)
-        scope = scope & hit
-    scoped = work.loc[scope].copy()
-    stats['evaluated'] = len(scoped)
-    if scoped.empty:
-        return _no_rows_after_filters(f'{rule_code}: нет строк MVKE в scope {column_names[0]}', stats)
-    ok = _codes(scoped[flag_col]).eq('X')
-    return _result(scoped, ok, rule_code, stats)
-
-
-def evaluate_rpconf_282_3(mvke, value_col, loader):
-    return _evaluate_prat_x(
-        mvke, value_col, loader, 'RPCONF_282.3', ('PRAT3', 'promotion_flag_3'),
-        frozenset({'CIJ'}), None, RU_JUICE_PACK,
-    )
-
-
-def evaluate_rpconf_282_4(mvke, value_col, loader):
-    return _evaluate_prat_x(
-        mvke, value_col, loader, 'RPCONF_282.4', ('PRAT2', 'promotion_flag_2'),
-        frozenset({'CIJ'}), None, RU_JUICE_PACK,
-    )
-
-
-def evaluate_rpconf_282_5(mvke, value_col, loader):
-    return _evaluate_prat_x(
-        mvke, value_col, loader, 'RPCONF_282.5', ('PRAT2', 'promotion_flag_2'),
-        None, RU_CORE_HIERARCHY, RU_CORE_PACK,
-    )
-
-
-def evaluate_rpconf_282_6(mvke, value_col, loader):
-    return _evaluate_prat_x(
-        mvke, value_col, loader, 'RPCONF_282.6', ('PRAT2', 'promotion_flag_2'),
-        None, RU_CORE_HIERARCHY, RU_CORE_PACK_WIDE,
-    )
-
-
-def _evaluate_zmm_brand(mvke, value_col, loader, rule_code, material_group, allowed):
-    work, stats, skip = _mvke_with_material_context(mvke, loader, rule_code, exclude_abp=False)
-    stats['evaluated'] = 0
-    if skip:
-        return _empty_result(skip, stats)
-    brand_col = value_col if value_col in work.columns else find_col(work, ('MVGR1', 'brand_code'))
-    if not brand_col:
-        return _empty_result(f'{rule_code}: MVKE.MVGR1 не найден', stats)
-    material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
-    group = work['LOOKUP_MATERIAL_GROUP'].astype(str).str.strip().str.upper()
-    brand = _codes(work[brand_col])
-    in_group = material_type.eq('ZMM') & group.eq(material_group)
-    scope = in_group & (~_filled(work[brand_col]) | brand.isin(allowed))
-    scoped = work.loc[scope].copy()
-    stats['evaluated'] = len(scoped)
-    if scoped.empty:
-        return _no_rows_after_filters(f'{rule_code}: нет строк MVKE в scope ZMM {material_group}', stats)
-    ok = _codes(scoped[brand_col]).isin(allowed)
-    return _result(scoped, ok, rule_code, stats)
-
-
-def evaluate_rpcomp_30_2(mvke, value_col, loader):
-    return _evaluate_zmm_brand(mvke, value_col, loader, 'RPCOMP_30.2', '1003004', frozenset({'YYY'}))
-
-
-def evaluate_rpcomp_30_7(mvke, value_col, loader):
-    return _evaluate_zmm_brand(
-        mvke, value_col, loader, 'RPCOMP_30.7', '1003003', frozenset({'YYY', 'YA2', 'YA3'}),
-    )
-
-
-def _evaluate_ktgrm_equals(mvke, value_col, loader, rule_code, material_types, allowed, sales_org_op, sales_org_value):
-    work, stats, skip = _mvke_with_material_context(mvke, loader, rule_code, exclude_abp=False)
-    stats['evaluated'] = 0
-    if skip:
-        return _empty_result(skip, stats)
-    ktgrm_col = value_col if value_col in work.columns else find_col(work, ('KTGRM', 'account_assignmnet_group_code', 'account_assignment_group_code'))
-    vkorg_col = find_col(work, ('VKORG', 'sales_org_code', 'SALES_ORG'))
-    if not ktgrm_col or not vkorg_col:
-        return _empty_result(f'{rule_code}: MVKE.KTGRM/VKORG не найдены', stats)
-    material_type = work['LOOKUP_MATERIAL_TYPE'].astype(str).str.strip().str.upper()
-    material_group = work['LOOKUP_MATERIAL_GROUP'].astype(str).str.strip().str.upper()
-    sales_org = _zfill_code(work[vkorg_col], 4)
-    if sales_org_op == 'eq':
-        sales_scope = sales_org.eq(sales_org_value)
-    else:
-        sales_scope = sales_org.ne('') & sales_org.ne(sales_org_value)
-    scope = (
-        material_type.isin(material_types)
-        & material_group.ne('')
-        & material_group.ne('1110000')
-        & sales_scope
-    )
-    scoped = work.loc[scope].copy()
-    stats['evaluated'] = len(scoped)
-    if scoped.empty:
-        return _no_rows_after_filters(f'{rule_code}: нет строк MVKE в scope KTGRM', stats)
-    ok = _codes(scoped[ktgrm_col]).isin(allowed)
-    return _result(scoped, ok, rule_code, stats)
-
-
-def evaluate_rpconf_149_10(mvke, value_col, loader):
-    return _evaluate_ktgrm_equals(
-        mvke, value_col, loader, 'RPCONF_149.10', frozenset({'ZRW'}), frozenset({'35'}), 'ne', '0001',
-    )
-
-
-def evaluate_rpconf_149_11(mvke, value_col, loader):
-    return _evaluate_ktgrm_equals(
-        mvke, value_col, loader, 'RPCONF_149.11', frozenset({'ZSF'}), frozenset({'C1'}), 'eq', '3600',
-    )
-
-
-def evaluate_rpconf_149_12(mvke, value_col, loader):
-    return _evaluate_ktgrm_equals(
-        mvke, value_col, loader, 'RPCONF_149.12', frozenset({'ZSF'}), frozenset({'35'}), 'ne', '3600',
-    )
 
 
 def evaluate_rpconf_290_1(mvke, value_col, loader):
@@ -2574,12 +2311,15 @@ def evaluate_rpcomp_148_1(
     stats = {'input': len(marc) if marc is not None else 0, 'evaluated': 0}
     if marc is None or marc.empty:
         return _empty_result(f'{rc}: MARC пуст', stats)
-    from utils.dm_product_plant import apply_ru_marc_plant_scope
+    from utils.dm_product_plant import apply_is_basic_scope, apply_ru_marc_plant_scope
     work, _plant_col, plant_skip = apply_ru_marc_plant_scope(marc)
     if plant_skip:
         return _empty_result(f'{rc}: {plant_skip}', stats)
     if work.empty:
         return _no_rows_after_filters(f'{rc}: нет строк MARC с Plnt/WERKS 36*/38*/39*', stats)
+    work = apply_is_basic_scope(work).copy()
+    if work.empty:
+        return _no_rows_after_filters(f'{rc}: нет строк MARC с is_basic_scope = 1', stats)
     matnr_col = find_col(work, ('MATNR', 'material_code', 'MATERIAL'))
     mmsta_col = find_col(work, ('MMSTA', 'material_status_code'))
     maabc_col = value_col if value_col in work.columns else find_col(work, ('MAABC', 'abc_indicator'))
@@ -2609,7 +2349,7 @@ def evaluate_rpcomp_148_1(
     scoped = work.loc[scope].copy()
     stats['evaluated'] = len(scoped)
     if scoped.empty:
-        return _no_rows_after_filters(f'{rc}: нет строк MARC для MAABC после MMSTA/MTART/RU/ABP', stats)
+        return _no_rows_after_filters(f'{rc}: нет строк MARC для MAABC после MMSTA/MTART/ABP', stats)
     ok = _filled(scoped[maabc_col])
     return _result(scoped, ok, rc, stats)
 
@@ -2743,8 +2483,6 @@ def evaluate_material_rule(
             return evaluate_rpcomp_30_1(df, value_col, loader)
         if rc == 'RPCOMP_65.1':
             return evaluate_rpcomp_65_1(df, value_col, loader)
-        if rc == 'RPCONF_149.8':
-            return evaluate_rpconf_149_8(df, value_col, loader)
         if rc == 'RPCONF_199.6':
             return evaluate_rpconf_199_6(df, value_col, loader)
         if rc == 'RPCONF_199.7':
@@ -2753,30 +2491,6 @@ def evaluate_material_rule(
             return evaluate_rpconf_199_8(df, value_col, loader)
         if rc == 'RPCONF_199.9':
             return evaluate_rpconf_199_9(df, value_col, loader)
-        if rc == 'RPCONF_199.10':
-            return evaluate_rpconf_199_10(df, value_col, loader)
-        if rc == 'RPCONF_199.11':
-            return evaluate_rpconf_199_11(df, value_col, loader)
-        if rc == 'RPCONF_282.2':
-            return evaluate_rpconf_282_2(df, value_col, loader)
-        if rc == 'RPCONF_282.3':
-            return evaluate_rpconf_282_3(df, value_col, loader)
-        if rc == 'RPCONF_282.4':
-            return evaluate_rpconf_282_4(df, value_col, loader)
-        if rc == 'RPCONF_282.5':
-            return evaluate_rpconf_282_5(df, value_col, loader)
-        if rc == 'RPCONF_282.6':
-            return evaluate_rpconf_282_6(df, value_col, loader)
-        if rc == 'RPCOMP_30.2':
-            return evaluate_rpcomp_30_2(df, value_col, loader)
-        if rc == 'RPCOMP_30.7':
-            return evaluate_rpcomp_30_7(df, value_col, loader)
-        if rc == 'RPCONF_149.10':
-            return evaluate_rpconf_149_10(df, value_col, loader)
-        if rc == 'RPCONF_149.11':
-            return evaluate_rpconf_149_11(df, value_col, loader)
-        if rc == 'RPCONF_149.12':
-            return evaluate_rpconf_149_12(df, value_col, loader)
         if rc == 'RPCONF_290.1':
             return evaluate_rpconf_290_1(df, value_col, loader)
         if rc == 'RPCOMP_153.1':
