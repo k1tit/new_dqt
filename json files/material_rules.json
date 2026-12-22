@@ -2175,6 +2175,30 @@
   ],
   "AUSP 829.861": [
     {
+      "rule_code": "RPCOMP_53.1",
+      "rule_description": "Missing ATWRT in AUSP View",
+      "technical_definition": [
+        "ELSE IF material_type_code LIKE 'ZFG%' AND (bpp_code IS NULL OR bpp_code = 'ZZZZZZZZZZ') THEN '0'",
+        "ELSE IF material_type_code LIKE 'ZFG%' AND bpp_code IS NOT NULL AND bpp_code != 'ZZZZZZZZZZ' THEN '1'",
+        "ELSE ''"
+      ],
+      "value_checked": "bpp_code",
+      "datamart_or_reference_table_used": "dm_product_general, AUSP 829.861",
+      "check_details_message": "Проверка заполненности ATWRT признака CCHBC_BPP_CODE для материалов MTART LIKE ZFG%. Пустой код и ZZZZZZZZZZ — ошибка.",
+      "quality_category": "Completeness",
+      "domain": "Product",
+      "sub_domain": "General",
+      "type_of_check": "Availability",
+      "table_name_checked": "AUSP 829.861",
+      "column_name_checked": "ATWRT",
+      "business_attribute_name": "BPP Code",
+      "is_active": 1,
+      "severity": 1,
+      "is_field_mandatory": "Optional",
+      "remediation_output": "",
+      "exclude_from_score_calculation": false
+    },
+    {
       "rule_code": "RPCONF_53.1",
       "rule_description": "The BPP code (ATWRT) assigned to the Material should exist in the BPP reference table in AUSP View",
       "technical_definition": [
@@ -2186,6 +2210,30 @@
       "value_checked": "bpp_code",
       "datamart_or_reference_table_used": "CAWN_M + CAWNT_M (ATWRT); AUSP 829.861 (KLART=001, ATINN CCHBC_BPP_CODE)",
       "check_details_message": "ATWRT из AUSP 829.861 (ATINN признака CCHBC_BPP_CODE, KLART=001) у материала MTART LIKE ZFG% должен быть среди ATWRT в CAWN_M или CAWNT_M. Пустой ATWRT и ZZZZZZZZZZ вне проверки.",
+      "quality_category": "Conformity",
+      "domain": "Product",
+      "sub_domain": "General",
+      "type_of_check": "TBC",
+      "table_name_checked": "AUSP 829.861",
+      "column_name_checked": "ATWRT",
+      "business_attribute_name": "BPP Code",
+      "is_active": 1,
+      "severity": 1,
+      "is_field_mandatory": "Optional",
+      "remediation_output": "",
+      "exclude_from_score_calculation": false
+    },
+    {
+      "rule_code": "RPCONF_53.2",
+      "rule_description": "Materials with the same BPP code (ATWRT) should have the same Brand, Flavour, Pack Type, Pack Size and Sales Unit (MVGR1-5) in AUSP View",
+      "technical_definition": [
+        "IF bpp_code IS NULL OR general_item_category_group_code IN (ZCVP, ZSNK) OR any of bpp_brand_code, bpp_flavour_code, bpp_pack_type_code, bpp_pack_size_code, bpp_sales_unit_code IS NULL OR any of brand_code, flavour_code, pack_type_code, pack_size_code, sales_unit_code IS NULL THEN ''",
+        "ELSE IF bpp_brand_code = brand_code AND bpp_flavour_code = flavour_code AND bpp_pack_type_code = pack_type_code AND bpp_pack_size_code = pack_size_code AND bpp_sales_unit_code = sales_unit_code THEN '1'",
+        "ELSE '0'"
+      ],
+      "value_checked": "bpp_code",
+      "datamart_or_reference_table_used": "dm_product_general, dm_product_sales_org, ZMDM_BP_CODE, ZMDM_PACK_CODE, AUSP 829.861",
+      "check_details_message": "Для ZFG* MVGR1-5 в MVKE сравниваются с атрибутами BPP: бренд и вкус из ZMDM_BP_CODE по левым 4 символам ATWRT, тип упаковки, размер и единица продажи из ZMDM_PACK_CODE по правым 4 символам. MTPOS_MARA ZCVP и ZSNK вне проверки.",
       "quality_category": "Conformity",
       "domain": "Product",
       "sub_domain": "General",

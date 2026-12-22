@@ -72,10 +72,23 @@ class Ausp577PhoneTests(unittest.TestCase):
         })
         errors = pd.DataFrame({'ADRNR': ['55'], 'TEL_NUMBER': ['']})
         kept, count = checker._forgive_adr2_local_segment_phone(
-            'RCCONF_39.5', 'ADR2', errors, 1,
+            'RCCOMP_375.1', 'ADR2', errors, 1,
         )
         self.assertEqual(count, 0)
         self.assertTrue(kept.empty)
+
+    def test_format_rules_keep_seasonal_phone_errors(self):
+        checker = self._checker({
+            'AUSP577': pd.DataFrame({'GUID': ['G1'], 'ATWRT': ['3']}),
+            'BUT020': pd.DataFrame({'GUID': ['G1'], 'ADRNR': ['55']}),
+        })
+        errors = pd.DataFrame({'ADRNR': ['55'], 'TEL_NUMBER': ['12-34']})
+        for rule_code in ('RCCONF_39.3', 'RCCONF_39.5'):
+            kept, count = checker._forgive_adr2_local_segment_phone(
+                rule_code, 'ADR2', errors, 1,
+            )
+            self.assertEqual(count, 1, rule_code)
+            self.assertEqual(len(kept), 1, rule_code)
 
     def test_other_rule_is_not_forgiven(self):
         checker = self._checker({

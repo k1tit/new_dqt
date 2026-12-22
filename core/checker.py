@@ -192,6 +192,7 @@ class FastDataQualityChecker:
     ADR2_RCCOMP_375_1_RULES = frozenset({'RCCOMP_375.1'})
     # Пустой PERSNUMBER: без центрального блока S и только клиенты с KNVV 01/01, без 04/02.
     ADR2_PHONE_EMPTY_PERS_RULES = frozenset({'RCCOMP_375.1', 'RCCONF_39.3', 'RCCONF_39.5'})
+    ADR2_SEASONAL_MISSING_PHONE_RULES = frozenset({'RCCOMP_375.1'})
     ADR2_KNVV_EXPORT_ENRICH_RULES = frozenset({
         'RCCONF_39.3', 'RCCONF_39.3.2', 'RCCONF_39.5', 'RCCONF_39.5.2', 'RCCOMP_375.1.2',
     })
@@ -1226,7 +1227,7 @@ class FastDataQualityChecker:
         tn_u = str(table_name or '').strip().upper()
         from utils.material_rule_evaluator import MATERIAL_BPP_AUSP_TABLE, is_material_bpp_ausp_table
         if (tn_u == 'AUSP' or is_material_bpp_ausp_table(tn_u)) and self.load_profile == 'material':
-            print(f'   [AUSP] material RPCONF_53.1: таблица {MATERIAL_BPP_AUSP_TABLE}, ATWRT по CABN.ATNAM=CCHBC_BPP_CODE (ATINN 829/868, KLART=001)')
+            print(f'   [AUSP] material RPCOMP_53.1/RPCONF_53.1/RPCONF_53.2: таблица {MATERIAL_BPP_AUSP_TABLE}, ATWRT по CABN.ATNAM=CCHBC_BPP_CODE (ATINN 829/868, KLART=001)')
         elif tn_u == 'AUSP':
             ausp_split = self._build_ausp_split(df, table_name)
             if ausp_split:
@@ -1910,7 +1911,10 @@ class FastDataQualityChecker:
                 return (0, 0)
         if str(table_name or '').strip().upper() == 'ADR2':
             if str(rule_code or '').strip().upper() in self.ADR2_PHONE_EMPTY_PERS_RULES:
-                self._ensure_tables_for_rule(['BUT020', 'AUSP', 'AUSP_577', 'AUSP577', 'KNA1', 'KNVV'], rule_code)
+                extra_tables = ['BUT020', 'KNA1', 'KNVV']
+                if str(rule_code or '').strip().upper() in self.ADR2_SEASONAL_MISSING_PHONE_RULES:
+                    extra_tables.extend(['AUSP', 'AUSP_577', 'AUSP577'])
+                self._ensure_tables_for_rule(extra_tables, rule_code)
             if str(rule_code or '').strip().upper() in self.ADR2_NON_BLOCKED_MOBILE_RULES:
                 df_to_validate = self._filter_adr2_non_blocked_customers(df_to_validate, rule_code, table_name)
                 df = df_to_validate
@@ -2924,7 +2928,7 @@ class FastDataQualityChecker:
     def _forgive_adr2_local_segment_phone(self, rule_code, table_name, error_df, error_count):
         code = str(rule_code or '').strip().upper()
         count = int(error_count or 0)
-        if code not in self.ADR2_PHONE_EMPTY_PERS_RULES or str(table_name or '').strip().upper() != 'ADR2':
+        if code not in self.ADR2_SEASONAL_MISSING_PHONE_RULES or str(table_name or '').strip().upper() != 'ADR2':
             return error_df, count
         if error_df is None or getattr(error_df, 'empty', True):
             return error_df, count
@@ -2945,7 +2949,7 @@ class FastDataQualityChecker:
         kept = error_df.loc[~hit].copy()
         print(
             f'      [EXCEPT] {code}: AUSP 577 Seasonal=3, '
-            f'снято {removed:,} строк (телефон есть или нет — не ошибка)'
+            f'снято {removed:,} строк без телефона'
         )
         if kept.empty:
             return kept, 0
@@ -4529,9 +4533,11 @@ class FastDataQualityChecker:
             'RPCONF_65.2': ('MARA', 'MAKT'),
             'RPCONF_65.3': ('MARA', 'MAKT'),
             'RCCOMP_375.1': ('AUSP', 'AUSP_577', 'AUSP577', 'BUT020'),
-            'RCCONF_39.3': ('AUSP', 'AUSP_577', 'AUSP577', 'BUT020'),
-            'RCCONF_39.5': ('AUSP', 'AUSP_577', 'AUSP577', 'BUT020'),
+            'RCCONF_39.3': ('BUT020',),
+            'RCCONF_39.5': ('BUT020',),
+            'RPCOMP_53.1': ('MARA', 'CABN'),
             'RPCONF_53.1': ('MARA', 'CABN', 'CAWN_M', 'CAWNT_M'),
+            'RPCONF_53.2': ('MARA', 'CABN', 'MVKE', 'ZMDM_BP_CODE', 'ZMDM_PACK_CODE'),
         }
         rules_by_key = {
             str(k).strip().upper(): v

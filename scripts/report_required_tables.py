@@ -53,7 +53,9 @@ RULE_EXTRA_TABLES: dict[str, tuple[str, ...]] = {
     'RPCONF_160.4': ('MARA', 'MAKT'),
     'RPCONF_284.1': ('MARA', 'MAKT'),
     'RPCONF_284.2': ('MARA', 'MAKT'),
+    'RPCOMP_53.1': ('AUSP 829.861', 'MARA', 'CABN'),
     'RPCONF_53.1': ('AUSP 829.861', 'MARA', 'CABN', 'CAWN_M', 'CAWNT_M', 'ZMDM_BPP_CODET', 'ZMDM_BPP_CODE', 'CAWN', 'CAWNT'),
+    'RPCONF_53.2': ('AUSP 829.861', 'MARA', 'CABN', 'MVKE', 'ZMDM_BP_CODE', 'ZMDM_PACK_CODE'),
 }
 
 MATERIAL_PRIMARY = frozenset({'MARA', 'MARC'})
@@ -154,7 +156,7 @@ def expand_dependencies(primary: set[str], rule_codes: set[str]) -> dict[str, se
     if primary & {'V_EQUI', 'JEST'}:
         for t in EQUIPMENT_DEPS:
             need[t].add('equipment dm joins (V_EQUI/JEST/AUSP_EQUIPMENT → TJ30T, INOB, KNA1)')
-    elif 'AUSP_EQUIPMENT' in primary and 'RPCONF_53.1' not in rule_codes:
+    elif 'AUSP_EQUIPMENT' in primary and not ({'RPCOMP_53.1', 'RPCONF_53.1', 'RPCONF_53.2'} & rule_codes):
         for t in EQUIPMENT_DEPS:
             need[t].add('equipment dm joins (V_EQUI/JEST/AUSP_EQUIPMENT → TJ30T, INOB, KNA1)')
 
@@ -164,7 +166,7 @@ def expand_dependencies(primary: set[str], rule_codes: set[str]) -> dict[str, se
             need[t].add('dm_product_general (MARA + MAKT SPRAS=E / %ABP%)')
 
     # Customer AUSP
-    material_ausp = 'RPCONF_53.1' in rule_codes
+    material_ausp = bool({'RPCOMP_53.1', 'RPCONF_53.1', 'RPCONF_53.2'} & rule_codes)
     if (primary & AUSP_CUSTOMER or 'AUSP' in primary) and not material_ausp:
         need['AUSP'].add('customer AUSP / derived')
         need['BUT000'].add('AUSP PARTNER_GUID → BUT000')

@@ -232,6 +232,69 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         self._assert_result(result, 2, 1)
         self.assertEqual('CAWN_M+CAWNT_M', result['stats']['reference'])
 
+    def test_rpcomp_53_1_flags_missing_and_placeholder_bpp(self):
+        ausp = pd.DataFrame({
+            'ATINN': ['829', '829'],
+            'OBJEK': ['000000000000000010', '000000000000000011'],
+            'ATWRT': ['BPP_OK', 'ZZZZZZZZZZ'],
+            'KLART': ['001', '001'],
+            'ATZHL': ['1', '1'],
+        })
+        tables = {
+            'MARA': pd.DataFrame({
+                'MATNR': ['10', '11', '12', '13'],
+                'MTART': ['ZFG', 'ZFGS', 'ZFG', 'ZRW'],
+            }),
+        }
+        result = evaluate_ausp_bpp_rule(
+            ausp,
+            'RPCOMP_53.1',
+            'ATWRT',
+            lambda name: tables.get(name, pd.DataFrame()),
+        )
+        self._assert_result(result, 3, 2)
+        self.assertEqual(['10', '11', '12'], list(result['df']['MATNR']))
+        self.assertEqual([True, False, False], list(result['ok_mask']))
+
+    def test_rpc53_2_compares_mvgr_with_bpp_attributes(self):
+        ausp = pd.DataFrame({
+            'ATINN': ['829', '829', '829'],
+            'OBJEK': ['10', '11', '12'],
+            'ATWRT': ['ABCDWXYZ', 'ABCDWXYZ', 'ABCDWXYZ'],
+            'KLART': ['001', '001', '001'],
+            'ATZHL': ['1', '1', '1'],
+        })
+        tables = {
+            'MARA': pd.DataFrame({
+                'MATNR': ['10', '11', '12'],
+                'MTART': ['ZFG', 'ZFG', 'ZFG'],
+                'MTPOS_MARA': ['NORM', 'ZCVP', 'NORM'],
+            }),
+            'MVKE': pd.DataFrame({
+                'MATNR': ['10', '11', '12'],
+                'MVGR1': ['BR', 'BR', 'OTHER'],
+                'MVGR2': ['FL', 'FL', 'FL'],
+                'MVGR3': ['PET', 'PET', 'PET'],
+                'MVGR4': ['050', '050', '050'],
+                'MVGR5': ['CS', 'CS', 'CS'],
+            }),
+            'ZMDM_BP_CODE': pd.DataFrame({'ATWRT4': ['ABCD'], 'MVGR1': ['BR'], 'MVGR2': ['FL']}),
+            'ZMDM_PACK_CODE': pd.DataFrame({
+                'PACKAGE_CODE': ['WXYZ'],
+                'pack_type': ['PET'],
+                'pack_size': ['050'],
+                'sales_unit': ['CS'],
+            }),
+        }
+        result = evaluate_ausp_bpp_rule(
+            ausp,
+            'RPCONF_53.2',
+            'ATWRT',
+            lambda name: tables.get(name, pd.DataFrame()),
+        )
+        self._assert_result(result, 2, 1)
+        self.assertEqual(['10', '12'], list(result['df']['MATNR']))
+
     def test_rpc53_1_picks_bpp_atinn_from_mixed_ausp(self):
         ausp = pd.DataFrame({
             'ATINN': ['24', '143', '0000000829', '868', '829'],

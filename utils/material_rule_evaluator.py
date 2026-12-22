@@ -39,7 +39,7 @@ MARA_RULE_CODES = frozenset({
     'RPCONF_77.1',
 })
 MAKT_RULE_CODES = frozenset({'RPCONF_225.4', 'RPCONF_225.5'})
-AUSP_RULE_CODES = frozenset({'RPCONF_53.1'})
+AUSP_RULE_CODES = frozenset({'RPCOMP_53.1', 'RPCONF_53.1', 'RPCONF_53.2'})
 MARC_RULE_CODES = frozenset({
     'RPCONF_160.4', 'RPCONF_284.1', 'RPCONF_284.2',
     'RPCOMP_148.1', 'RPCOMP_284.1', 'RPCOMP_288.1',
@@ -86,8 +86,11 @@ BPP_ATINN_CODES = frozenset({'829', '868'})
 EQUIPMENT_ATINN_CODES = frozenset({'24', '27', '30', '52'})
 CUSTOMER_ATINN_CODES = frozenset({'143', '148', '151', '601'})
 MATERIAL_AUSP_ATINN_BY_RULE = {
+    'RPCOMP_53.1': BPP_ATINN_CODES,
     'RPCONF_53.1': BPP_ATINN_CODES,
+    'RPCONF_53.2': BPP_ATINN_CODES,
 }
+BPP_MVGR_SKIP_MTPOS = frozenset({'ZCVP', 'ZSNK'})
 
 
 def material_ausp_atinn_values(rule_code: str) -> frozenset[str]:
@@ -110,6 +113,7 @@ MTPOS_ALLOWED = {
 }
 
 ERROR_DESCRIPTIONS = {
+    'RPCOMP_53.1': 'ATWRT of CCHBC_BPP_CODE must be filled and not ZZZZZZZZZZ for MTART ZFG*.',
     'RPCOMP_15.1': 'EAN11 must be filled for MTART ZFG/ZFGS/ZFGC when MEINS is PC or CS.',
     'RPCOMP_161.3': 'BAN SKU must have WRKST, BPP and MVKE 0001/01 brand, flavour, pack type, pack size, sales unit and product hierarchy.',
     'RPCOMP_166.1': 'MEINS must be filled.',
@@ -141,6 +145,7 @@ ERROR_DESCRIPTIONS = {
     'RPCONF_6.2': 'BRGEW must be greater than or equal to NTGEW for MTART ZNVL/ZSF/ZRW.',
     'RPCONF_77.1': 'NTGEW converted to grams must equal AUSP SPR_MM_WEIGHT for MTART ZSF/ZRW.',
     'RPCONF_53.1': 'AUSP 829.861 ATWRT of a ZFG* material (ATINN CCHBC_BPP_CODE, KLART=001) is not in CAWN_M/CAWNT_M ATWRT. Empty ATWRT and ZZZZZZZZZZ are out of scope.',
+    'RPCONF_53.2': 'MVKE MVGR1-5 must equal the BPP brand, flavour, pack type, pack size and sales unit from ZMDM_BP_CODE and ZMDM_PACK_CODE.',
     'RPCONF_160.4': 'MTVFP must be 02 or Z2 for MTART ZNVM. Empty MTVFP is out of scope.',
     'RPCONF_284.1': 'DISMM must be ND when MARA.MSTAE=99, otherwise X0 or ND, for finished and semi-finished materials. Empty DISMM is out of scope.',
     'RPCONF_284.2': 'DISMM must be ZB, PD or ND for MTART ZSPS. Empty DISMM is out of scope.',
@@ -225,7 +230,9 @@ SCOPE_IN_WORDS = {
     'RPCONF_77.1': 'ZSF или ZRW, NTGEW заполнен и не равен 0, вес AUSP найден.',
     'RPCONF_225.4': 'материалы с английским описанием MAKTX.',
     'RPCONF_225.5': 'материалы с английским описанием MAKTX.',
+    'RPCOMP_53.1': 'готовая продукция ZFG*. Пустой ATWRT и ZZZZZZZZZZ — ошибка.',
     'RPCONF_53.1': 'готовая продукция ZFG* с кодом BPP в AUSP, без пустого ATWRT и без ZZZZZZZZZZ.',
+    'RPCONF_53.2': 'ZFG* с заполненным BPP и пятью атрибутами BPP и MVKE, MTPOS_MARA не ZCVP и не ZSNK.',
     'RPCONF_160.4': 'ZNVM, MTVFP заполнен.',
     'RPCONF_284.1': 'готовая и полуготовая продукция, DISMM заполнен.',
     'RPCONF_284.2': 'ZSPS, DISMM заполнен.',
@@ -1447,6 +1454,143 @@ def _pick_material_ausp_frame(
     return pd.DataFrame(), MATERIAL_BPP_AUSP_TABLE, [(MATERIAL_BPP_AUSP_TABLE, 'нет строк')]
 
 
+def _bpp_code_by_material(work: pd.DataFrame) -> dict:
+    if work is None or work.empty:
+        return {}
+    objek_col = find_col(work, ('OBJEK', 'MATNR', 'MATERIAL'))
+    value_col = find_col(work, ('ATWRT',))
+    if not objek_col or not value_col:
+        return {}
+    keys = work['_DQ_MATNR'] if '_DQ_MATNR' in work.columns else _matnr(work[objek_col])
+    out = {}
+    for key, value in zip(keys, _codes(work[value_col])):
+        if key and key != '0' and key not in out:
+            out[key] = value
+    return out
+
+
+def _code_lookup(frame: pd.DataFrame, key_names: Sequence[str], value_names: Sequence[str]) -> dict:
+    if frame is None or frame.empty:
+        return {}
+    key_col = find_col(frame, key_names)
+    value_col = find_col(frame, value_names)
+    if not key_col or not value_col:
+        return {}
+    out = {}
+    for key, value in zip(_codes(frame[key_col]), _codes(frame[value_col])):
+        if key and value and key not in out:
+            out[key] = value
+    return out
+
+
+def _bpp_side(code: str, side: str) -> str:
+    text = str(code or '').strip().upper()
+    if len(text) < 4:
+        return ''
+    return text[:4] if side == 'left' else text[-4:]
+
+
+def _evaluate_bpp_completeness(bpp_rows: pd.DataFrame, loader, stats: dict, rc: str) -> dict:
+    mara = _load(loader, 'MARA')
+    matnr_col = find_col(mara, ('MATNR', 'material_code', 'MATERIAL'))
+    mtart_col = find_col(mara, ('MTART', 'material_type_code'))
+    if mara is None or mara.empty or not matnr_col or not mtart_col:
+        return _empty_result(f'{rc}: MARA.MATNR/MTART не найдены', stats)
+    types = _codes(mara[mtart_col])
+    scoped = mara.loc[types.str.startswith('ZFG')].copy()
+    allowed = _empty_mara_mmsta_keys(mara)
+    if allowed is not None:
+        scoped = scoped.loc[_matnr(scoped[matnr_col]).isin(allowed)].copy()
+    if scoped.empty:
+        return _no_rows_after_filters(f'{rc}: нет материалов MTART LIKE ZFG% с пустым MARA.MMSTA', stats)
+    codes = _bpp_code_by_material(bpp_rows)
+    keys = _matnr(scoped[matnr_col])
+    atwrt = keys.map(lambda key: codes.get(key, ''))
+    scoped['ATWRT'] = list(atwrt)
+    scoped['LOOKUP_MATERIAL_TYPE'] = list(_codes(scoped[mtart_col]))
+    ok = atwrt.ne('') & atwrt.ne('ZZZZZZZZZZ')
+    stats['evaluated'] = len(scoped)
+    stats['bpp_rows'] = 0 if bpp_rows is None else len(bpp_rows)
+    return _result(scoped, ok, rc, stats)
+
+
+def _evaluate_bpp_mvgr_match(bpp_rows: pd.DataFrame, loader, stats: dict, rc: str) -> dict:
+    if bpp_rows is None or bpp_rows.empty:
+        return _empty_result(f'{rc}: нет CCHBC_BPP_CODE в AUSP 829.861', stats)
+    bp = _load(loader, 'ZMDM_BP_CODE')
+    pack = _load(loader, 'ZMDM_PACK_CODE')
+    mvke = _load(loader, 'MVKE')
+    mara = _load(loader, 'MARA')
+    if bp is None or bp.empty or pack is None or pack.empty:
+        return _empty_result(f'{rc}: нет ZMDM_BP_CODE или ZMDM_PACK_CODE', stats)
+    if mvke is None or mvke.empty:
+        return _empty_result(f'{rc}: MVKE не загружена', stats)
+    brand_by_bp = _code_lookup(bp, ('ATWRT4', 'ATWRT', 'BP_CODE'), ('MVGR1', 'mvgr1', 'bpp_brand_code'))
+    flavour_by_bp = _code_lookup(bp, ('ATWRT4', 'ATWRT', 'BP_CODE'), ('MVGR2', 'mvgr2', 'bpp_flavour_code'))
+    pack_type_by_code = _code_lookup(pack, ('PACKAGE_CODE', 'PACK_CODE', 'ATWRT'), ('pack_type', 'PACK_TYPE', 'MVGR3'))
+    pack_size_by_code = _code_lookup(pack, ('PACKAGE_CODE', 'PACK_CODE', 'ATWRT'), ('pack_size', 'PACK_SIZE', 'MVGR4'))
+    sales_unit_by_code = _code_lookup(pack, ('PACKAGE_CODE', 'PACK_CODE', 'ATWRT'), ('sales_unit', 'SALES_UNIT', 'MVGR5'))
+    if not brand_by_bp or not pack_type_by_code:
+        return _empty_result(f'{rc}: в ZMDM_BP_CODE или ZMDM_PACK_CODE нет колонок BPP-атрибутов', stats)
+    mvke_matnr = find_col(mvke, ('MATNR', 'material_code', 'MATERIAL'))
+    brand_col = find_col(mvke, ('MVGR1', 'brand_code'))
+    flavour_col = find_col(mvke, ('MVGR2', 'flavour_code'))
+    pack_col = find_col(mvke, ('MVGR3', 'pack_type_code'))
+    size_col = find_col(mvke, ('MVGR4', 'pack_size_code'))
+    unit_col = find_col(mvke, ('MVGR5', 'sales_unit_code'))
+    if not mvke_matnr or not brand_col or not flavour_col or not pack_col or not size_col or not unit_col:
+        return _empty_result(f'{rc}: MVKE.MATNR или MVGR1-5 не найдены', stats)
+    _exact, simple_type, _has_cluster = _material_type_lookup(mara)
+    if not simple_type:
+        return _empty_result(f'{rc}: MARA.MATNR/MTART не найдены', stats)
+    mtpos_lookup = {}
+    mtpos_col = find_col(mara, ('MTPOS_MARA', 'general_item_category_group_code', 'MTPOS'))
+    mara_matnr = find_col(mara, ('MATNR', 'material_code', 'MATERIAL'))
+    if mtpos_col and mara_matnr:
+        for key, value in zip(_matnr(mara[mara_matnr]), _codes(mara[mtpos_col])):
+            if key and key != '0' and key not in mtpos_lookup:
+                mtpos_lookup[key] = value
+    codes = _bpp_code_by_material(bpp_rows)
+    work = mvke.copy()
+    work['_DQ_MATNR'] = _matnr(work[mvke_matnr])
+    work['LOOKUP_MATERIAL_TYPE'] = work['_DQ_MATNR'].map(simple_type).fillna('')
+    work['ATWRT'] = work['_DQ_MATNR'].map(lambda key: codes.get(key, ''))
+    keep = []
+    ok_flags = []
+    for idx in work.index:
+        material_type = str(work.at[idx, 'LOOKUP_MATERIAL_TYPE'] or '')
+        code = str(work.at[idx, 'ATWRT'] or '')
+        if not material_type.startswith('ZFG') or not code:
+            continue
+        if mtpos_lookup.get(work.at[idx, '_DQ_MATNR'], '') in BPP_MVGR_SKIP_MTPOS:
+            continue
+        bp_key = _bpp_side(code, 'left')
+        pack_key = _bpp_side(code, 'right')
+        expected = (
+            brand_by_bp.get(bp_key, ''),
+            flavour_by_bp.get(bp_key, ''),
+            pack_type_by_code.get(pack_key, ''),
+            pack_size_by_code.get(pack_key, ''),
+            sales_unit_by_code.get(pack_key, ''),
+        )
+        actual = tuple(
+            _codes(pd.Series([work.at[idx, col]])).iloc[0]
+            for col in (brand_col, flavour_col, pack_col, size_col, unit_col)
+        )
+        if any(not part for part in expected) or any(not part for part in actual):
+            continue
+        keep.append(idx)
+        ok_flags.append(expected == actual)
+    scoped = work.loc[keep].copy()
+    if scoped.empty:
+        return _no_rows_after_filters(
+            f'{rc}: нет строк ZFG* с заполненным BPP и MVGR1-5 вне MTPOS ZCVP/ZSNK',
+            stats,
+        )
+    stats['evaluated'] = len(scoped)
+    return _result(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+
+
 def evaluate_ausp_bpp_rule(
     ausp: pd.DataFrame,
     rule_code: str,
@@ -1470,9 +1614,11 @@ def evaluate_ausp_bpp_rule(
     objek_col = find_col(ausp, ('OBJEK', 'MATNR', 'MATERIAL'))
     if value_col not in (ausp.columns if ausp is not None else []):
         value_col = find_col(ausp, ('ATWRT', value_col or 'ATWRT')) or value_col
-    if ausp is None or ausp.empty:
-        return _empty_result(f'{rc}: таблица {ausp_table} пуста (нужен CCHBC_BPP_CODE в {ausp_table}, KLART=001)', stats)
-    if not atinn_col or not objek_col or not value_col or value_col not in ausp.columns:
+    if ausp is None or ausp.empty or not atinn_col or not objek_col or not value_col or value_col not in ausp.columns:
+        if rc == 'RPCOMP_53.1':
+            return _evaluate_bpp_completeness(pd.DataFrame(), loader, stats, rc)
+        if ausp is None or ausp.empty:
+            return _empty_result(f'{rc}: таблица {ausp_table} пуста (нужен CCHBC_BPP_CODE в {ausp_table}, KLART=001)', stats)
         return _empty_result(f'{rc}: {ausp_table}.ATINN/OBJEK/ATWRT не найдены', stats)
 
     atinn = _atinn_codes(ausp[atinn_col])
@@ -1483,8 +1629,11 @@ def evaluate_ausp_bpp_rule(
     klart_col = find_col(work, ('KLART', 'CLASS_TYPE'))
     if klart_col:
         work = work.loc[_klart_is_material_class(work[klart_col])].copy()
-    work = _dedupe_bpp_ausp(work, atinn_col, objek_col)
+    if not work.empty:
+        work = _dedupe_bpp_ausp(work, atinn_col, objek_col)
     stats['bpp_rows'] = len(work)
+    if rc == 'RPCOMP_53.1':
+        return _evaluate_bpp_completeness(work, loader, stats, rc)
     if work.empty:
         present_s = stats['ausp_atinn_sample'] or 'пусто'
         extra = ''
@@ -1527,6 +1676,9 @@ def evaluate_ausp_bpp_rule(
         ]
     else:
         work['LOOKUP_MATERIAL_TYPE'] = work['_DQ_MATNR'].map(simple_type).fillna('')
+
+    if rc == 'RPCONF_53.2':
+        return _evaluate_bpp_mvgr_match(work, loader, stats, rc)
 
     bpp = _codes(work[value_col])
     scope = (

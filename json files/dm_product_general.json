@@ -144,18 +144,24 @@
     "RPCONF_253.4",
     "RPCONF_265.1",
     "RPCONF_371.1",
-    "RPCONF_53.1"
+    "RPCOMP_53.1",
+    "RPCONF_53.1",
+    "RPCONF_53.2"
   ],
   "dq_minimal_tables_for_current_rules": [
     "MARA",
     "MAKT",
     "AUSP",
+    "AUSP 829.861",
     "AUSP_EQUIPMENT",
     "CABN",
     "CAWN_M",
     "CAWNT_M",
     "ZMDM_BPP_CODET",
     "ZMDM_BPP_CODE",
+    "ZMDM_BP_CODE",
+    "ZMDM_PACK_CODE",
+    "MVKE",
     "CAWN",
     "CAWNT"
   ]
