@@ -9,13 +9,34 @@ from typing import Any, Callable, Optional, Sequence
 import pandas as pd
 
 MARA_RULE_CODES = frozenset({
+    'RPCOMP_15.1',
+    'RPCOMP_161.3',
+    'RPCOMP_166.1',
+    'RPCOMP_196.1',
+    'RPCOMP_253.1',
+    'RPCOMP_293.1',
+    'RPCOMP_324.1',
+    'RPCOMP_325.1',
+    'RPCOMP_371.1',
+    'RPCOMP_6.1',
+    'RPCOMP_77.1',
+    'RPCONF_15.1',
+    'RPCONF_161.4',
     'RPCONF_166.1',
     'RPCONF_196.10',
     'RPCONF_196.11',
     'RPCONF_196.12',
+    'RPCONF_196.13',
+    'RPCONF_196.16',
+    'RPCONF_253.16',
+    'RPCONF_253.17',
     'RPCONF_253.4',
     'RPCONF_265.1',
+    'RPCONF_293.1',
     'RPCONF_371.1',
+    'RPCONF_371.5',
+    'RPCONF_6.2',
+    'RPCONF_77.1',
 })
 MAKT_RULE_CODES = frozenset({'RPCONF_225.4', 'RPCONF_225.5'})
 AUSP_RULE_CODES = frozenset({'RPCONF_53.1'})
@@ -56,6 +77,10 @@ AUSP_TABLE_NAMES_SENTINEL = '__AUSP_TABLE_NAMES__'
 CUSTOMER_AUSP_SLICES = frozenset({'AUSP_143', 'AUSP_148', 'AUSP_151', 'AUSP_601'})
 
 FINISHED_GOODS_TYPES = frozenset({'ZFG', 'ZFGS', 'ZFGC', 'ZFGM', 'ZFGA', 'ZNVM'})
+CONCENTRATE_KIT_TYPES = frozenset({'ZKIT'})
+RAW_SEMI_TYPES = frozenset({'ZRW', 'ZRWT', 'ZSF', 'ZSFT', 'ZNVL'})
+EAN_SCOPE_TYPES = frozenset({'ZFG', 'ZFGS', 'ZFGC'})
+WEIGHT_SCOPE_TYPES = frozenset({'ZSF', 'ZRW', 'ZNVL'})
 BPP_ATNAM = 'CCHBC_BPP_CODE'
 BPP_ATINN_CODES = frozenset({'829', '868'})
 EQUIPMENT_ATINN_CODES = frozenset({'24', '27', '30', '52'})
@@ -85,15 +110,36 @@ MTPOS_ALLOWED = {
 }
 
 ERROR_DESCRIPTIONS = {
-    'RPCONF_166.1': 'MEINS must be CS/PC/ST for MTART ZFG/ZFGS when MTPOS_MARA is not ZFGD/ZCVI/ZCVP/ZSNK.',
+    'RPCOMP_15.1': 'EAN11 must be filled for MTART ZFG/ZFGS/ZFGC when MEINS is PC or CS.',
+    'RPCOMP_161.3': 'BAN SKU must have WRKST, BPP and MVKE 0001/01 brand, flavour, pack type, pack size, sales unit and product hierarchy.',
+    'RPCOMP_166.1': 'MEINS must be filled.',
+    'RPCOMP_196.1': 'MTPOS_MARA must be filled.',
+    'RPCOMP_253.1': 'MATKL must be filled when MTART is not ZSTL.',
+    'RPCOMP_293.1': 'RMATP must be filled for MTART ZFG/ZFGS.',
+    'RPCOMP_324.1': 'TEMPB must be filled for Finished Goods, and for ZSF with MATKL 1003012, except MATKL 1110000.',
+    'RPCOMP_325.1': 'MHDHB must be filled and greater than 0 for Finished Goods.',
+    'RPCOMP_371.1': 'GEWEI must be filled for Finished Goods, Concentrate KITs, Raw Material and Semi-FG, or MATKL 1004010.',
+    'RPCOMP_6.1': 'BRGEW must be filled and greater than 0 for MTART ZSF/ZRW/ZNVL.',
+    'RPCOMP_77.1': 'NTGEW must be filled and greater than 0 for MTART ZSF/ZRW/ZNVL.',
+    'RPCONF_15.1': 'The same MARM EAN11 must not have two different conversion factors.',
+    'RPCONF_161.4': 'SKU attributes must match the BAN material on MVKE 0001/01.',
+    'RPCONF_166.1': 'MEINS must be CS or PC for MTART ZFG/ZFGS.',
     'RPCONF_196.10': 'MTPOS_MARA must be NORM/ZWST for ZNVL and NORM for ZKIT.',
     'RPCONF_196.11': 'MTPOS_MARA must be LEIS/ZLIS for MTART ZSV.',
     'RPCONF_196.12': 'MTPOS_MARA must be LEIS for MTART ZSTL.',
     'RPCONF_225.4': 'MAKTX must be uppercase.',
     'RPCONF_225.5': 'MAKTX must not start/end with whitespace or contain multiple consecutive whitespace characters.',
-    'RPCONF_253.4': 'MATKL for MTART ZFGC must be one of 1111005/1111006/1111007/1111009/1113002.',
+    'RPCONF_196.13': 'MTPOS_MARA must be ZSPS for MTART ZSPS on distribution channel 04.',
+    'RPCONF_196.16': 'MTPOS_MARA must be ZCVI for ZFGC, MATKL 1111005, brand ZDY/Z0B and KTGRM F8.',
+    'RPCONF_253.16': 'Material description must match the configured description of its material group.',
+    'RPCONF_253.17': 'MATKL must be an allowed material group for the material type.',
+    'RPCONF_253.4': 'MATKL for MTART ZFGC must be 1111005.',
     'RPCONF_265.1': 'MHDRZ must be less than or equal to MHDHB for Finished Goods.',
-    'RPCONF_371.1': 'GEWEI must be KG for MTART ZFG/ZFGS/ZFGC/ZFGM/ZFGA/ZNVM.',
+    'RPCONF_293.1': 'PAL conversion factor must match the reference packaging material.',
+    'RPCONF_371.1': 'GEWEI must be KG for Finished Goods.',
+    'RPCONF_371.5': 'GEWEI and NTGEW must match the material-group weight configuration.',
+    'RPCONF_6.2': 'BRGEW must be greater than or equal to NTGEW for MTART ZNVL/ZSF/ZRW.',
+    'RPCONF_77.1': 'NTGEW converted to grams must equal AUSP SPR_MM_WEIGHT for MTART ZSF/ZRW.',
     'RPCONF_53.1': 'AUSP 829.861 ATWRT of a ZFG* material (ATINN CCHBC_BPP_CODE, KLART=001) is not in CAWN_M/CAWNT_M ATWRT. Empty ATWRT and ZZZZZZZZZZ are out of scope.',
     'RPCONF_160.4': 'MTVFP must be 02 or Z2 for MTART ZNVM. Empty MTVFP is out of scope.',
     'RPCONF_284.1': 'DISMM must be ND when MARA.MSTAE=99, otherwise X0 or ND, for finished and semi-finished materials. Empty DISMM is out of scope.',
@@ -149,13 +195,34 @@ _SYRUP_SCOPE = (
 )
 
 SCOPE_IN_WORDS = {
-    'RPCONF_166.1': 'ZFG/ZFGS, MEINS и MTPOS_MARA заполнены, MTPOS_MARA не ZFGD/ZCVI/ZCVP/ZSNK.',
+    'RPCOMP_15.1': 'ZFG/ZFGS/ZFGC и MEINS PC или CS.',
+    'RPCOMP_161.3': 'тип начинается с ZFG.',
+    'RPCOMP_166.1': 'описание без ABP.',
+    'RPCOMP_196.1': 'описание без ABP.',
+    'RPCOMP_253.1': 'тип не ZSTL, описание без ABP.',
+    'RPCOMP_293.1': 'ZFG или ZFGS.',
+    'RPCOMP_324.1': 'готовая продукция или ZSF с группой 1003012, группа не 1110000.',
+    'RPCOMP_325.1': 'готовая продукция.',
+    'RPCOMP_371.1': 'готовая продукция, комплекты концентрата, сырьё и полуфабрикат, либо группа 1004010.',
+    'RPCOMP_6.1': 'ZSF, ZRW или ZNVL.',
+    'RPCOMP_77.1': 'ZSF, ZRW или ZNVL.',
+    'RPCONF_15.1': 'ZFG/ZFGS/ZFGC, EAN11 в MARA и MARM заполнены.',
+    'RPCONF_161.4': 'SKU ZFG* с группой не 1110000 и найденным BAN на сбытовой 0001 и канале 01.',
+    'RPCONF_166.1': 'ZFG/ZFGS, MEINS заполнен.',
     'RPCONF_196.10': 'ZNVL или ZKIT, MTPOS_MARA заполнен.',
     'RPCONF_196.11': 'ZSV, MTPOS_MARA заполнен.',
     'RPCONF_196.12': 'ZSTL, MTPOS_MARA заполнен.',
+    'RPCONF_196.13': 'ZSPS, MTPOS_MARA заполнен, есть канал 04.',
+    'RPCONF_196.16': 'ZFGC, группа 1111005, бренд ZDY или Z0B, KTGRM F8, MTPOS_MARA заполнен.',
+    'RPCONF_253.16': 'группа материалов есть в справочнике описаний.',
+    'RPCONF_253.17': 'описание без ABP, MATKL заполнен.',
     'RPCONF_253.4': 'ZFGC, MATKL заполнен.',
     'RPCONF_265.1': 'готовая продукция, MHDRZ заполнен.',
-    'RPCONF_371.1': 'ZFG/ZFGS/ZFGC/ZFGM/ZFGA/ZNVM, GEWEI заполнен.',
+    'RPCONF_293.1': 'ZFG/ZFGS/ZFGC, RMATP заполнен, у материала и эталона есть PAL.',
+    'RPCONF_371.1': 'готовая продукция, GEWEI заполнен.',
+    'RPCONF_371.5': 'группа есть в справочнике веса, NTGEW заполнен и не отрицательный.',
+    'RPCONF_6.2': 'ZNVL, ZSF или ZRW, BRGEW и NTGEW заполнены и не равны 0.',
+    'RPCONF_77.1': 'ZSF или ZRW, NTGEW заполнен и не равен 0, вес AUSP найден.',
     'RPCONF_225.4': 'материалы с английским описанием MAKTX.',
     'RPCONF_225.5': 'материалы с английским описанием MAKTX.',
     'RPCONF_53.1': 'готовая продукция ZFG* с кодом BPP в AUSP, без пустого ATWRT и без ZZZZZZZZZZ.',
@@ -401,11 +468,156 @@ def _scope_mara_not_abp(mara: pd.DataFrame, makt: pd.DataFrame, rule_code: str) 
     return work, stats, None
 
 
+def _numbers(series: pd.Series) -> pd.Series:
+    text = series.astype(str).str.strip().str.replace(',', '.', regex=False)
+    return pd.to_numeric(text, errors='coerce')
+
+
+def _json_file_rows(filename: str) -> list:
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(root, 'json files', filename)
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, 'r', encoding='utf-8') as handle:
+            payload = json.load(handle)
+    except Exception:
+        return []
+    if isinstance(payload, list):
+        return payload
+    if isinstance(payload, dict):
+        rows = payload.get('rows')
+        if isinstance(rows, list):
+            return rows
+    return []
+
+
+def _mara_loader(mara: pd.DataFrame, makt: pd.DataFrame, loader):
+    if loader is not None:
+        return loader
+
+    def _local(name):
+        key = str(name or '').strip().upper()
+        if key == 'MAKT':
+            return makt
+        if key == 'MARA':
+            return mara
+        return pd.DataFrame()
+
+    return _local
+
+
+def _need_col(work: pd.DataFrame, names: Sequence[str], rule_code: str, label: str, stats: dict):
+    col = find_col(work, names)
+    if not col:
+        return None, _empty_result(f'{rule_code}: {label} не найден', stats)
+    return col, None
+
+
+def _finish_mara(scoped: pd.DataFrame, ok: pd.Series, rule_code: str, stats: dict) -> dict:
+    stats['evaluated'] = len(scoped)
+    if scoped.empty:
+        return _no_rows_after_filters(f'{rule_code}: нет строк после условий technical_definition', stats)
+    return _result(scoped, ok, rule_code, stats)
+
+
+def _mvke_sales_rows(loader) -> pd.DataFrame:
+    mvke = _load(loader, 'MVKE')
+    if mvke is None or mvke.empty:
+        return pd.DataFrame()
+    matnr_col = find_col(mvke, ('MATNR', 'material_code', 'MATERIAL'))
+    vkorg_col = find_col(mvke, ('VKORG', 'sales_org_code'))
+    vtweg_col = find_col(mvke, ('VTWEG', 'distribution_channel_code'))
+    if not matnr_col or not vkorg_col or not vtweg_col:
+        return pd.DataFrame()
+    out = mvke.copy()
+    out['_DQ_MATNR'] = _matnr(out[matnr_col])
+    out['_DQ_VKORG'] = _codes(out[vkorg_col]).str.zfill(4)
+    out['_DQ_VTWEG'] = _codes(out[vtweg_col]).str.zfill(2)
+    return out
+
+
+def _bpp_lookup(loader) -> dict:
+    from utils.mvke_conformity_rules import _characteristic_lookup
+    return _characteristic_lookup(loader, 'CCHBC_BPP_CODE', material_class_only=True)
+
+
+def _spr_weight_lookup(loader) -> dict:
+    atinn = _atinn_from_cabn(_load(loader, 'CABN'), 'SPR_MM_WEIGHT') or _atinn_from_cabn_filter_json('SPR_MM_WEIGHT')
+    if not atinn:
+        return {}
+    frames = []
+    for name in ('AUSP', 'AUSP_MATERIAL', 'AUSP 829.861'):
+        frame = _load(loader, name)
+        if frame is not None and not frame.empty:
+            frames.append(frame)
+    if not frames:
+        return {}
+    ausp = pd.concat(frames, ignore_index=True)
+    atinn_col = find_col(ausp, ('ATINN',))
+    objek_col = find_col(ausp, ('OBJEK', 'MATNR', 'MATERIAL'))
+    value_col = find_col(ausp, ('ATFLV', 'ATWRT'))
+    if not atinn_col or not objek_col or not value_col:
+        return {}
+    work = ausp.loc[_atinn_codes(ausp[atinn_col]).isin(atinn)].copy()
+    klart_col = find_col(work, ('KLART', 'CLASS_TYPE'))
+    if klart_col:
+        klart = _codes(work[klart_col])
+        work = work.loc[klart.isin({'001', '1', ''}) | work[klart_col].isna()].copy()
+    if work.empty:
+        return {}
+    keys = _matnr(work[objek_col])
+    values = _numbers(work[value_col])
+    out = {}
+    for key, value in zip(keys, values):
+        if key and key != '0' and pd.notna(value) and key not in out:
+            out[key] = float(value)
+    return out
+
+
+def _marm_rows(loader) -> pd.DataFrame:
+    marm = _load(loader, 'MARM')
+    if marm is None or marm.empty:
+        return pd.DataFrame()
+    matnr_col = find_col(marm, ('MATNR', 'material_code', 'MATERIAL'))
+    meinh_col = find_col(marm, ('MEINH', 'alternative_unit_of_measure_code', 'MEINS'))
+    if not matnr_col or not meinh_col:
+        return pd.DataFrame()
+    out = marm.copy()
+    out['_DQ_MATNR'] = _matnr(out[matnr_col])
+    out['_DQ_MEINH'] = _codes(out[meinh_col])
+    umrez_col = find_col(out, ('UMREZ', 'conversion_numerator'))
+    umren_col = find_col(out, ('UMREN', 'conversion_denominator'))
+    factor_col = find_col(out, ('conversion_factor', 'UMREN_UMREZ'))
+    if factor_col:
+        out['_DQ_FACTOR'] = _numbers(out[factor_col])
+    elif umrez_col and umren_col:
+        numerator = _numbers(out[umrez_col])
+        denominator = _numbers(out[umren_col]).replace(0, pd.NA)
+        out['_DQ_FACTOR'] = numerator / denominator
+    else:
+        out['_DQ_FACTOR'] = pd.NA
+    ean_col = find_col(out, ('EAN11', 'ean_code', 'EAN'))
+    out['_DQ_EAN'] = _codes(out[ean_col]) if ean_col else ''
+    return out
+
+
+def _weight_grams(net: pd.Series, unit: pd.Series) -> pd.Series:
+    grams = net.copy()
+    code = _codes(unit)
+    grams = grams.where(~code.eq('KG'), net * 1000)
+    grams = grams.where(~code.eq('G'), net)
+    grams = grams.where(~code.eq('TO'), net * 1000000)
+    grams = grams.where(code.isin({'KG', 'G', 'TO'}), pd.NA)
+    return grams
+
+
 def evaluate_mara_rule(
     mara: pd.DataFrame,
     rule_code: str,
     value_col: str,
     makt: pd.DataFrame,
+    loader=None,
 ) -> dict:
     rc = str(rule_code).strip().upper()
     work, stats, skip_reason = _scope_mara_not_abp(mara, makt, rc)
@@ -418,23 +630,95 @@ def evaluate_mara_rule(
     if not value_col or value_col not in work.columns:
         return _empty_result(f'{rc}: проверяемая колонка не найдена', stats)
 
+    load = _mara_loader(mara, makt, loader)
     mtart = _codes(work[mtart_col])
-    value = _codes(work[value_col])
+    matkl_col = find_col(work, ('MATKL', 'material_group_code'))
+    matkl = _codes(work[matkl_col]) if matkl_col else pd.Series('', index=work.index)
+    matnr_col = find_col(work, ('MATNR', 'material_code', 'MATERIAL'))
+    matnr = _matnr(work[matnr_col]) if matnr_col else pd.Series('', index=work.index)
 
-    if rc == 'RPCONF_166.1':
-        mtpos_col = find_col(work, ('MTPOS_MARA', 'general_item_category_group_code', 'MTPOS'))
-        if not mtpos_col:
-            return _empty_result(f'{rc}: MARA.MTPOS_MARA не найден', stats)
-        mtpos = _codes(work[mtpos_col])
-        scope = (
-            mtart.isin({'ZFG', 'ZFGS'})
-            & _filled(work[value_col])
-            & _filled(work[mtpos_col])
-            & ~mtpos.isin({'ZFGD', 'ZCVI', 'ZCVP', 'ZSNK'})
+    if rc == 'RPCOMP_15.1':
+        meins_col, missing = _need_col(work, ('MEINS', 'base_unit_of_measure_code'), rc, 'MARA.MEINS', stats)
+        if missing:
+            return missing
+        scope = mtart.isin(EAN_SCOPE_TYPES) & _codes(work[meins_col]).isin({'PC', 'CS'})
+        scoped = work.loc[scope].copy()
+        ok = _filled(scoped[value_col])
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCOMP_166.1':
+        scoped = work.copy()
+        ok = _filled(scoped[value_col])
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCOMP_196.1':
+        scoped = work.copy()
+        ok = _filled(scoped[value_col])
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCOMP_253.1':
+        scope = ~mtart.eq('ZSTL')
+        scoped = work.loc[scope].copy()
+        ok = _filled(scoped[value_col])
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCOMP_293.1':
+        scope = mtart.isin({'ZFG', 'ZFGS'})
+        scoped = work.loc[scope].copy()
+        ok = _filled(scoped[value_col])
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCOMP_324.1':
+        if not matkl_col:
+            return _empty_result(f'{rc}: MARA.MATKL не найден', stats)
+        scope = ~matkl.eq('1110000') & (
+            mtart.isin(FINISHED_GOODS_TYPES) | (mtart.eq('ZSF') & matkl.eq('1003012'))
         )
         scoped = work.loc[scope].copy()
-        ok = _codes(scoped[value_col]).isin({'CS', 'PC', 'ST'})
-    elif rc in MTPOS_ALLOWED:
+        ok = _filled(scoped[value_col])
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCOMP_325.1':
+        scope = mtart.isin(FINISHED_GOODS_TYPES)
+        scoped = work.loc[scope].copy()
+        total = _numbers(scoped[value_col])
+        ok = total.notna() & total.gt(0)
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCOMP_371.1':
+        if not matkl_col:
+            return _empty_result(f'{rc}: MARA.MATKL не найден', stats)
+        scope = (
+            mtart.isin(FINISHED_GOODS_TYPES | CONCENTRATE_KIT_TYPES | RAW_SEMI_TYPES)
+            | matkl.eq('1004010')
+        )
+        scoped = work.loc[scope].copy()
+        ok = _filled(scoped[value_col])
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc in {'RPCOMP_6.1', 'RPCOMP_77.1'}:
+        scope = mtart.isin(WEIGHT_SCOPE_TYPES)
+        scoped = work.loc[scope].copy()
+        weight = _numbers(scoped[value_col])
+        ok = weight.notna() & weight.gt(0)
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCOMP_161.3':
+        return _evaluate_ban_availability(work, stats, rc, load, mtart, matnr)
+
+    if rc == 'RPCONF_15.1':
+        return _evaluate_marm_ean_factor(work, stats, rc, load, mtart, matnr, value_col)
+
+    if rc == 'RPCONF_161.4':
+        return _evaluate_ban_consistency(work, stats, rc, load, mtart, matkl, matnr)
+
+    if rc == 'RPCONF_166.1':
+        scope = mtart.isin({'ZFG', 'ZFGS'}) & _filled(work[value_col])
+        scoped = work.loc[scope].copy()
+        ok = _codes(scoped[value_col]).isin({'CS', 'PC'})
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc in MTPOS_ALLOWED:
         allowed_by_type = MTPOS_ALLOWED[rc]
         scope = mtart.isin(set(allowed_by_type)) & _filled(work[value_col])
         scoped = work.loc[scope].copy()
@@ -443,11 +727,55 @@ def evaluate_mara_rule(
         ok = pd.Series(False, index=scoped.index)
         for material_type, allowed in allowed_by_type.items():
             ok |= scoped_mtart.eq(material_type) & scoped_value.isin(allowed)
-    elif rc == 'RPCONF_253.4':
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCONF_196.13':
+        sales = _mvke_sales_rows(load)
+        if sales.empty:
+            return _empty_result(f'{rc}: MVKE не загружена', stats)
+        channel_04 = set(sales.loc[sales['_DQ_VTWEG'].eq('04'), '_DQ_MATNR'])
+        scope = mtart.eq('ZSPS') & _filled(work[value_col]) & matnr.isin(channel_04)
+        scoped = work.loc[scope].copy()
+        ok = _codes(scoped[value_col]).eq('ZSPS')
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCONF_196.16':
+        if not matkl_col:
+            return _empty_result(f'{rc}: MARA.MATKL не найден', stats)
+        sales = _mvke_sales_rows(load)
+        if sales.empty:
+            return _empty_result(f'{rc}: MVKE не загружена', stats)
+        brand_col = find_col(sales, ('MVGR1', 'brand_code'))
+        ktgrm_col = find_col(sales, ('KTGRM', 'account_assignment_group_code', 'account_assignmnet_group_code'))
+        if not brand_col or not ktgrm_col:
+            return _empty_result(f'{rc}: MVKE.MVGR1 или MVKE.KTGRM не найден', stats)
+        matched = sales.loc[
+            _codes(sales[brand_col]).isin({'ZDY', 'Z0B'}) & _codes(sales[ktgrm_col]).eq('F8'),
+            '_DQ_MATNR',
+        ]
+        scope = (
+            mtart.eq('ZFGC')
+            & matkl.eq('1111005')
+            & _filled(work[value_col])
+            & matnr.isin(set(matched))
+        )
+        scoped = work.loc[scope].copy()
+        ok = _codes(scoped[value_col]).eq('ZCVI')
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCONF_253.16':
+        return _evaluate_group_description(work, stats, rc, matkl)
+
+    if rc == 'RPCONF_253.17':
+        return _evaluate_type_group_mapping(work, stats, rc, mtart, matkl, matkl_col)
+
+    if rc == 'RPCONF_253.4':
         scope = mtart.eq('ZFGC') & _filled(work[value_col])
         scoped = work.loc[scope].copy()
-        ok = _codes(scoped[value_col]).isin({'1111005', '1111006', '1111007', '1111009', '1113002'})
-    elif rc == 'RPCONF_265.1':
+        ok = _codes(scoped[value_col]).eq('1111005')
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCONF_265.1':
         total_col = find_col(work, ('MHDHB', 'total_shelf_life'))
         if not total_col:
             return _empty_result(f'{rc}: MARA.MHDHB не найден', stats)
@@ -458,17 +786,347 @@ def evaluate_mara_rule(
         ok = pd.to_numeric(scoped[value_col], errors='coerce').le(
             pd.to_numeric(scoped[total_col], errors='coerce')
         )
-    elif rc == 'RPCONF_371.1':
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCONF_293.1':
+        return _evaluate_pal_reference(work, stats, rc, load, mtart, matnr, value_col)
+
+    if rc == 'RPCONF_371.1':
         scope = mtart.isin(FINISHED_GOODS_TYPES) & _filled(work[value_col])
         scoped = work.loc[scope].copy()
         ok = _codes(scoped[value_col]).eq('KG')
-    else:
-        return _empty_result(f'{rc}: MARA evaluator отсутствует', stats)
+        return _finish_mara(scoped, ok, rc, stats)
 
-    stats['evaluated'] = len(scoped)
+    if rc == 'RPCONF_371.5':
+        return _evaluate_weight_range(work, stats, rc, matkl, matkl_col, value_col)
+
+    if rc == 'RPCONF_6.2':
+        net_col, missing = _need_col(work, ('NTGEW', 'net_weight'), rc, 'MARA.NTGEW', stats)
+        if missing:
+            return missing
+        gross = _numbers(work[value_col])
+        net = _numbers(work[net_col])
+        scope = (
+            mtart.isin({'ZNVL', 'ZSF', 'ZRW'})
+            & gross.notna() & gross.ne(0)
+            & net.notna() & net.ne(0)
+        )
+        scoped = work.loc[scope].copy()
+        ok = _numbers(scoped[value_col]).ge(_numbers(scoped[net_col]))
+        return _finish_mara(scoped, ok, rc, stats)
+
+    if rc == 'RPCONF_77.1':
+        return _evaluate_net_vs_spr(work, stats, rc, load, mtart, matnr, value_col)
+
+    return _empty_result(f'{rc}: MARA evaluator отсутствует', stats)
+
+
+def _first_sales_0001_01(sales: pd.DataFrame) -> pd.DataFrame:
+    if sales.empty:
+        return sales
+    scoped = sales.loc[sales['_DQ_VKORG'].eq('0001') & sales['_DQ_VTWEG'].eq('01')].copy()
+    return scoped.drop_duplicates('_DQ_MATNR', keep='first')
+
+
+def _evaluate_ban_availability(work, stats, rc, loader, mtart, matnr) -> dict:
+    scope = mtart.str.startswith('ZFG')
+    scoped = work.loc[scope].copy()
     if scoped.empty:
-        return _no_rows_after_filters(f'{rc}: нет строк после условий technical_definition', stats)
-    return _result(scoped, ok, rc, stats)
+        return _finish_mara(scoped, pd.Series(dtype=bool), rc, stats)
+    wrkst_col = find_col(scoped, ('WRKST', 'ban_code'))
+    if not wrkst_col:
+        return _empty_result(f'{rc}: MARA.WRKST не найден', stats)
+    sales = _first_sales_0001_01(_mvke_sales_rows(loader))
+    if sales.empty:
+        return _empty_result(f'{rc}: нет строк MVKE 0001/01', stats)
+    needed = {
+        'MVGR1': ('MVGR1', 'brand_code'),
+        'MVGR2': ('MVGR2', 'flavour_code'),
+        'MVGR3': ('MVGR3', 'pack_type_code'),
+        'MVGR4': ('MVGR4', 'pack_size_code'),
+        'MVGR5': ('MVGR5', 'sales_unit_code'),
+        'PRODH': ('PRODH', 'product_hierarchy_code'),
+    }
+    cols = {}
+    for key, names in needed.items():
+        col = find_col(sales, names)
+        if not col:
+            return _empty_result(f'{rc}: MVKE.{key} не найден', stats)
+        cols[key] = col
+    bpp = _bpp_lookup(loader)
+    sales_by_matnr = sales.set_index('_DQ_MATNR')
+    ok_flags = []
+    for idx, key in zip(scoped.index, _matnr(scoped[find_col(scoped, ('MATNR', 'material_code', 'MATERIAL'))])):
+        ban_ok = _filled(pd.Series([scoped.at[idx, wrkst_col]])).iloc[0]
+        bpp_ok = bool(bpp.get(key))
+        sales_ok = False
+        if key in sales_by_matnr.index:
+            row = sales_by_matnr.loc[key]
+            sales_ok = all(_filled(pd.Series([row[col]])).iloc[0] for col in cols.values())
+        ok_flags.append(bool(ban_ok and bpp_ok and sales_ok))
+    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+
+
+def _evaluate_marm_ean_factor(work, stats, rc, loader, mtart, matnr, value_col) -> dict:
+    marm = _marm_rows(loader)
+    if marm.empty:
+        return _empty_result(f'{rc}: MARM не загружена', stats)
+    scope = mtart.isin(EAN_SCOPE_TYPES) & _filled(work[value_col])
+    scoped = work.loc[scope].copy()
+    ok_flags = []
+    keep = []
+    for idx, key, ean in zip(scoped.index, matnr.loc[scoped.index], _codes(scoped[value_col])):
+        rows = marm.loc[marm['_DQ_MATNR'].eq(key) & marm['_DQ_EAN'].ne('')]
+        if rows.empty:
+            continue
+        bad = False
+        checked = False
+        for _ean, group in rows.groupby('_DQ_EAN'):
+            factors = group['_DQ_FACTOR'].dropna().unique()
+            if len(factors) == 0:
+                continue
+            checked = True
+            if len(factors) > 1:
+                bad = True
+        if not checked:
+            continue
+        keep.append(idx)
+        ok_flags.append(not bad)
+    scoped = scoped.loc[keep].copy()
+    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+
+
+def _evaluate_ban_consistency(work, stats, rc, loader, mtart, matkl, matnr) -> dict:
+    wrkst_col = find_col(work, ('WRKST', 'ban_code'))
+    if not wrkst_col:
+        return _empty_result(f'{rc}: MARA.WRKST не найден', stats)
+    sales = _first_sales_0001_01(_mvke_sales_rows(loader))
+    if sales.empty:
+        return _empty_result(f'{rc}: нет строк MVKE 0001/01', stats)
+    field_names = {
+        'brand': ('MVGR1', 'brand_code'),
+        'flavour': ('MVGR2', 'flavour_code'),
+        'pack_type': ('MVGR3', 'pack_type_code'),
+        'pack_size': ('MVGR4', 'pack_size_code'),
+        'sales_unit': ('MVGR5', 'sales_unit_code'),
+        'hierarchy': ('PRODH', 'product_hierarchy_code'),
+    }
+    cols = {}
+    for key, names in field_names.items():
+        col = find_col(sales, names)
+        if not col:
+            return _empty_result(f'{rc}: MVKE.{names[0]} не найден', stats)
+        cols[key] = col
+    bpp = _bpp_lookup(loader)
+    mara_by_matnr = {}
+    for key, ban, group, material_type in zip(matnr, _matnr(work[wrkst_col]), matkl, mtart):
+        if key and key != '0' and key not in mara_by_matnr:
+            mara_by_matnr[key] = {'ban': ban if ban != '0' else '', 'group': group, 'type': material_type}
+    sales_by_matnr = sales.set_index('_DQ_MATNR')
+    scope = mtart.str.startswith('ZFG') & ~matkl.eq('1110000')
+    scoped = work.loc[scope].copy()
+    keep = []
+    ok_flags = []
+    for idx, key in zip(scoped.index, matnr.loc[scoped.index]):
+        sku = mara_by_matnr.get(key)
+        if not sku or not sku['ban']:
+            continue
+        ban = mara_by_matnr.get(sku['ban'])
+        if not ban or not str(ban['type']).startswith('ZFG') or ban['group'] != '1110000':
+            continue
+        if key not in sales_by_matnr.index or sku['ban'] not in sales_by_matnr.index:
+            continue
+        sku_sales = sales_by_matnr.loc[key]
+        ban_sales = sales_by_matnr.loc[sku['ban']]
+        sku_bpp = bpp.get(key, '')
+        ban_bpp = bpp.get(sku['ban'], '')
+        values = [
+            sku['ban'], ban['ban'], sku_bpp, ban_bpp,
+            _codes(pd.Series([sku_sales[cols['brand']]])).iloc[0],
+            _codes(pd.Series([ban_sales[cols['brand']]])).iloc[0],
+            _codes(pd.Series([sku_sales[cols['flavour']]])).iloc[0],
+            _codes(pd.Series([ban_sales[cols['flavour']]])).iloc[0],
+            _codes(pd.Series([sku_sales[cols['pack_type']]])).iloc[0],
+            _codes(pd.Series([ban_sales[cols['pack_type']]])).iloc[0],
+            _codes(pd.Series([sku_sales[cols['pack_size']]])).iloc[0],
+            _codes(pd.Series([ban_sales[cols['pack_size']]])).iloc[0],
+            _codes(pd.Series([sku_sales[cols['sales_unit']]])).iloc[0],
+            _codes(pd.Series([ban_sales[cols['sales_unit']]])).iloc[0],
+            _codes(pd.Series([sku_sales[cols['hierarchy']]])).iloc[0],
+            _codes(pd.Series([ban_sales[cols['hierarchy']]])).iloc[0],
+        ]
+        if any(not item for item in values):
+            continue
+        sku_l4 = values[14][:11]
+        same = (
+            values[0] == values[1]
+            and values[2] == values[3]
+            and values[4] == values[5]
+            and values[8] == values[9]
+            and values[10] == values[11]
+            and values[12] == values[13]
+            and values[14] == values[15]
+        )
+        if sku_l4 != '01010022145':
+            same = same and values[6] == values[7]
+        keep.append(idx)
+        ok_flags.append(bool(same))
+    scoped = scoped.loc[keep].copy()
+    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+
+
+def _conf_description_like(description: str, pattern: str) -> bool:
+    text = str(pattern or '').strip().upper()
+    value = str(description or '').strip().upper()
+    if not text or not value:
+        return False
+    if text.endswith('%'):
+        return value.startswith(text[:-1])
+    return value == text or value.startswith(text)
+
+
+def _weight_row_matches_units(row, meins: str, unit: str) -> bool:
+    row_meins = str(row.get('base_unit_of_measure_code') or '').strip().upper()
+    row_unit = str(row.get('weight_unit') or '').strip().upper()
+    if row_meins and meins and row_meins != meins:
+        return False
+    if row_unit and unit and row_unit != unit:
+        return False
+    return True
+
+
+def _evaluate_group_description(work, stats, rc, matkl) -> dict:
+    rows = _json_file_rows('conf_material_group_description.json')
+    if not rows:
+        return _empty_result(f'{rc}: нет файла json files/conf_material_group_description.json', stats)
+    desc_col = find_col(work, ('LOOKUP_MATERIAL_DESCRIPTION', 'MAKTX', 'material_description'))
+    if not desc_col:
+        return _empty_result(f'{rc}: описание материала не найдено', stats)
+    by_group = {}
+    for row in rows:
+        group = str(row.get('material_group_code') or '').strip()
+        text = str(row.get('material_description') or '').strip()
+        if group and text:
+            by_group.setdefault(group, []).append(text)
+    scope = matkl.isin(set(by_group)) & _filled(work[desc_col])
+    scoped = work.loc[scope].copy()
+    ok_flags = []
+    for group, description in zip(matkl.loc[scoped.index], scoped[desc_col].astype(str)):
+        prefix = description[:15]
+        hit = False
+        for pattern in by_group.get(group, []):
+            if pattern.endswith('%'):
+                hit = prefix.startswith(pattern[:-1]) or description.startswith(pattern[:-1])
+            else:
+                hit = prefix == pattern[:15] or description.startswith(pattern)
+            if hit:
+                break
+        ok_flags.append(hit)
+    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+
+
+def _evaluate_type_group_mapping(work, stats, rc, mtart, matkl, matkl_col) -> dict:
+    if not matkl_col:
+        return _empty_result(f'{rc}: MARA.MATKL не найден', stats)
+    rows = _json_file_rows('material_type_group_mapping.json')
+    if not rows:
+        return _empty_result(f'{rc}: нет json files/material_type_group_mapping.json', stats)
+    allowed = {
+        (str(row.get('material_type_code') or '').strip().upper(), str(row.get('material_group_code') or '').strip())
+        for row in rows
+    }
+    scope = _filled(work[matkl_col])
+    scoped = work.loc[scope].copy()
+    ok = pd.Series(
+        [(material_type, group) in allowed for material_type, group in zip(mtart.loc[scoped.index], matkl.loc[scoped.index])],
+        index=scoped.index,
+    )
+    return _finish_mara(scoped, ok, rc, stats)
+
+
+def _evaluate_pal_reference(work, stats, rc, loader, mtart, matnr, value_col) -> dict:
+    marm = _marm_rows(loader)
+    if marm.empty:
+        return _empty_result(f'{rc}: MARM не загружена', stats)
+    pal = marm.loc[marm['_DQ_MEINH'].eq('PAL') & marm['_DQ_FACTOR'].notna()]
+    pal_factor = pal.drop_duplicates('_DQ_MATNR', keep='first').set_index('_DQ_MATNR')['_DQ_FACTOR'].to_dict()
+    scope = mtart.isin(EAN_SCOPE_TYPES) & _filled(work[value_col])
+    scoped = work.loc[scope].copy()
+    keep = []
+    ok_flags = []
+    refs = _matnr(scoped[value_col])
+    for idx, key, ref in zip(scoped.index, matnr.loc[scoped.index], refs):
+        own = pal_factor.get(key)
+        other = pal_factor.get(ref)
+        if own is None or other is None or pd.isna(own) or pd.isna(other):
+            continue
+        keep.append(idx)
+        ok_flags.append(float(own) == float(other))
+    scoped = scoped.loc[keep].copy()
+    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+
+
+def _evaluate_weight_range(work, stats, rc, matkl, matkl_col, value_col) -> dict:
+    rows = _json_file_rows('conf_material_group_weight.json')
+    if not rows:
+        return _empty_result(f'{rc}: нет файла json files/conf_material_group_weight.json', stats)
+    if not matkl_col:
+        return _empty_result(f'{rc}: MARA.MATKL не найден', stats)
+    unit_col = find_col(work, ('GEWEI', 'weight_unit'))
+    meins_col = find_col(work, ('MEINS', 'base_unit_of_measure_code'))
+    desc_col = find_col(work, ('LOOKUP_MATERIAL_DESCRIPTION', 'MAKTX', 'material_description'))
+    net = _numbers(work[value_col])
+    groups = {str(row.get('material_group_code') or '').strip() for row in rows}
+    scope = matkl.isin(groups) & net.notna() & net.ge(0) & _filled(work[desc_col] if desc_col else work[value_col])
+    if desc_col:
+        scope = scope & ~work[desc_col].astype(str).str.contains('ABP', case=False, na=False)
+    scoped = work.loc[scope].copy()
+    ok_flags = []
+    for idx in scoped.index:
+        group = matkl.loc[idx]
+        unit = _codes(pd.Series([scoped.at[idx, unit_col]])).iloc[0] if unit_col else ''
+        meins = _codes(pd.Series([scoped.at[idx, meins_col]])).iloc[0] if meins_col else ''
+        description = str(scoped.at[idx, desc_col]) if desc_col else ''
+        weight = float(net.loc[idx])
+        if not unit:
+            ok_flags.append(False)
+            continue
+        candidates = [row for row in rows if str(row.get('material_group_code') or '').strip() == group]
+        specific = [
+            row for row in candidates
+            if str(row.get('material_description') or '').strip()
+            and _conf_description_like(description, row.get('material_description'))
+            and _weight_row_matches_units(row, meins, unit)
+        ]
+        generic = [
+            row for row in candidates
+            if not str(row.get('material_description') or '').strip()
+            and _weight_row_matches_units(row, meins, unit)
+        ]
+        chosen = specific or generic
+        if not chosen:
+            ok_flags.append(False)
+            continue
+        row = chosen[0]
+        low = pd.to_numeric(row.get('min_weight'), errors='coerce')
+        high = pd.to_numeric(row.get('max_weight'), errors='coerce')
+        ok_flags.append(pd.notna(low) and pd.notna(high) and low <= weight <= high)
+    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+
+
+def _evaluate_net_vs_spr(work, stats, rc, loader, mtart, matnr, value_col) -> dict:
+    unit_col = find_col(work, ('GEWEI', 'weight_unit'))
+    if not unit_col:
+        return _empty_result(f'{rc}: MARA.GEWEI не найден', stats)
+    spr = _spr_weight_lookup(loader)
+    if not spr:
+        return _empty_result(f'{rc}: AUSP SPR_MM_WEIGHT не найден', stats)
+    net = _numbers(work[value_col])
+    grams = _weight_grams(net, work[unit_col])
+    scope = mtart.isin({'ZSF', 'ZRW'}) & net.notna() & net.ne(0) & grams.notna() & matnr.map(lambda key: key in spr)
+    scoped = work.loc[scope].copy()
+    ok = grams.loc[scoped.index].round(3).eq(pd.Series(matnr.loc[scoped.index].map(spr), index=scoped.index).round(3))
+    return _finish_mara(scoped, ok, rc, stats)
 
 
 def evaluate_makt_rule(makt: pd.DataFrame, rule_code: str, value_col: str) -> dict:
@@ -1901,7 +2559,7 @@ def evaluate_material_rule(
         return _no_rows_after_filters(mmsta_reason, {'input': 0, 'after_mmsta': 0})
     # Код не из этих множеств уходит в общий валидатор: пустая ячейка колонки станет ошибкой полноты.
     if rc in MARA_RULE_CODES and table == 'MARA':
-        return evaluate_mara_rule(df, rc, value_col, _load(loader, 'MAKT'))
+        return evaluate_mara_rule(df, rc, value_col, _load(loader, 'MAKT'), loader)
     if rc in MAKT_RULE_CODES and table == 'MAKT':
         return evaluate_makt_rule(df, rc, value_col)
     if rc in AUSP_RULE_CODES and _is_material_ausp_table_name(table):

@@ -83,7 +83,7 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
             'MEINS': ['CS', 'EA', 'EA', 'EA', 'EA'],
         })
         result = evaluate_mara_rule(mara, 'RPCONF_166.1', 'MEINS', self.makt)
-        self._assert_result(result, 2, 1)
+        self._assert_result(result, 4, 3)
 
     def test_rpc196_rules(self):
         mara = pd.DataFrame({
@@ -107,6 +107,32 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         result = evaluate_mara_rule(mara, 'RPCONF_253.4', 'MATKL', self.makt)
         self._assert_result(result, 2, 1)
 
+    def test_rpcomp_mara_completeness(self):
+        mara = pd.DataFrame({
+            'MATNR': ['1', '2', '3', '4'],
+            'MTART': ['ZFG', 'ZFG', 'ZSTL', 'ZSF'],
+            'MEINS': ['CS', 'PC', 'ST', 'KG'],
+            'EAN11': ['123', '', '123', ''],
+            'MTPOS_MARA': ['NORM', '', 'NORM', 'NORM'],
+            'MATKL': ['1001009', '', '', '1003012'],
+            'RMATP': ['9', '', '', ''],
+            'TEMPB': ['01', '', '', ''],
+            'MHDHB': ['10', '0', '5', '5'],
+            'GEWEI': ['KG', '', 'KG', ''],
+            'BRGEW': ['1', '0', '1', '2'],
+            'NTGEW': ['1', '0', '1', '2'],
+        })
+        ean = evaluate_mara_rule(mara, 'RPCOMP_15.1', 'EAN11', self.makt)
+        meins = evaluate_mara_rule(mara, 'RPCOMP_166.1', 'MEINS', self.makt)
+        group = evaluate_mara_rule(mara, 'RPCOMP_253.1', 'MATKL', self.makt)
+        shelf = evaluate_mara_rule(mara, 'RPCOMP_325.1', 'MHDHB', self.makt)
+        weight = evaluate_mara_rule(mara, 'RPCOMP_6.1', 'BRGEW', self.makt)
+        self._assert_result(ean, 2, 1)
+        self._assert_result(meins, 4, 0)
+        self._assert_result(group, 3, 1)
+        self._assert_result(shelf, 2, 1)
+        self._assert_result(weight, 1, 0)
+
     def test_rpc265_1(self):
         mara = pd.DataFrame({
             'MATNR': ['1', '2', '3'],
@@ -116,6 +142,39 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         })
         result = evaluate_mara_rule(mara, 'RPCONF_265.1', 'MHDRZ', self.makt)
         self._assert_result(result, 2, 1)
+
+    def test_rpc253_16_uses_group_description_reference(self):
+        mara = pd.DataFrame({
+            'MATNR': ['1', '2', '3', '4'],
+            'MTART': ['ZRW', 'ZRW', 'ZRW', 'ZRW'],
+            'MATKL': ['1001001', '1001001', '1001002', '1001999'],
+        })
+        makt = pd.DataFrame({
+            'MATNR': ['1', '2', '3', '4'],
+            'SPRAS': ['E', 'E', 'E', 'E'],
+            'MAKTX': ['GAS CO2', 'WATER', 'FLAV ORANGE', 'GAS CO2'],
+        })
+        result = evaluate_mara_rule(mara, 'RPCONF_253.16', 'MATKL', makt)
+        self._assert_result(result, 3, 1)
+        self.assertEqual(['1', '2', '3'], list(result['df']['MATNR']))
+
+    def test_rpc371_5_uses_weight_reference_v2(self):
+        mara = pd.DataFrame({
+            'MATNR': ['1', '2', '3', '4', '5'],
+            'MTART': ['ZRW', 'ZRW', 'ZRW', 'ZRW', 'ZRW'],
+            'MATKL': ['1001003', '1001003', '1004009', '1004009', '1004009'],
+            'MEINS': ['KG', 'KG', 'EA', 'EA', 'EA'],
+            'GEWEI': ['KG', 'KG', 'G', 'G', 'G'],
+            'NTGEW': ['1', '2', '20', '20', '20'],
+        })
+        makt = pd.DataFrame({
+            'MATNR': ['1', '2', '3', '4', '5'],
+            'SPRAS': ['E', 'E', 'E', 'E', 'E'],
+            'MAKTX': ['CO2 BULK', 'CO2 BULK', 'TRAY SMALL', 'HANDLE PACK', 'PLAIN PADLESS'],
+        })
+        result = evaluate_mara_rule(mara, 'RPCONF_371.5', 'NTGEW', makt)
+        self._assert_result(result, 5, 2)
+        self.assertEqual([True, False, True, False, True], list(result['ok_mask']))
 
     def test_rpc371_1(self):
         mara = pd.DataFrame({

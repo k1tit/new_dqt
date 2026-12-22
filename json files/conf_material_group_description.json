@@ -1,0 +1,18 @@
+{
+  "description": "conf_material_group_description from Reference tables - Overview. RPCONF_253.16.",
+  "source": "docs/Reference tables - Overview.pdf, wiki snapshot 13.10.2025. Final file is on SP DropZone reference_tables.",
+  "columns": [
+    "material_group_code",
+    "material_description"
+  ],
+  "rows": [
+    {"material_group_code": "1001001", "material_description": "GAS%"},
+    {"material_group_code": "1001002", "material_description": "ADD%"},
+    {"material_group_code": "1001002", "material_description": "FLAV%"},
+    {"material_group_code": "1001003", "material_description": "CO2%"},
+    {"material_group_code": "1001003", "material_description": "CARBON DIOXIDE%"},
+    {"material_group_code": "1001004", "material_description": "CONC%"},
+    {"material_group_code": "1001006", "material_description": "SUGAR%"},
+    {"material_group_code": "1001007", "material_description": "HFS%"}
+  ]
+}
