@@ -518,8 +518,9 @@ def _spr_weight_lookup(loader) -> dict:
     ausp = pd.concat(frames, ignore_index=True)
     atinn_col = find_col(ausp, ('ATINN',))
     objek_col = find_col(ausp, ('OBJEK', 'MATNR', 'MATERIAL'))
-    value_col = find_col(ausp, ('ATFLV', 'ATWRT'))
-    if not atinn_col or not objek_col or not value_col:
+    atflv_col = find_col(ausp, ('ATFLV',))
+    atwrt_col = find_col(ausp, ('ATWRT',))
+    if not atinn_col or not objek_col or (not atflv_col and not atwrt_col):
         return {}
     work = ausp.loc[_atinn_codes(ausp[atinn_col]).isin(atinn)].copy()
     klart_col = find_col(work, ('KLART', 'CLASS_TYPE'))
@@ -529,7 +530,10 @@ def _spr_weight_lookup(loader) -> dict:
     if work.empty:
         return {}
     keys = _matnr(work[objek_col])
-    values = _numbers(work[value_col])
+    values = _numbers(work[atflv_col]) if atflv_col else pd.Series(pd.NA, index=work.index)
+    if atwrt_col:
+        fallback = _numbers(work[atwrt_col])
+        values = values.where(values.notna(), fallback)
     out = {}
     for key, value in zip(keys, values):
         if key and key != '0' and pd.notna(value) and key not in out:

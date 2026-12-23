@@ -792,12 +792,17 @@ class MemoryManager:
                 parts.append(sliced)
         if parts:
             out = pd.concat(parts, ignore_index=True)
+            from utils.sap_fixed_headers import apply_fixed_sap_header
+            out = apply_fixed_sap_header(out, 'AUSP')
             self.data_cache['AUSP'] = out
             print(f'   {_term("INFO")} AUSP: материальный срез {len(out):,} строк ATINN={sorted(needed)}')
             return out
         if not self.ensure_table_loaded('AUSP', reload_if_empty=True):
             return pd.DataFrame()
         full = self.get_table('AUSP')
+        if full is not None and not full.empty:
+            from utils.sap_fixed_headers import apply_fixed_sap_header
+            full = apply_fixed_sap_header(full, 'AUSP')
         sliced = self._filter_df_by_atinn(full, needed)
         if sliced is None or sliced.empty:
             return pd.DataFrame()

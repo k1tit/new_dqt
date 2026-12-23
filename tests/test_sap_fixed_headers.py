@@ -85,6 +85,42 @@ class FixedSapHeaderTests(unittest.TestCase):
         bound = apply_fixed_sap_header(frame, 'MARA')
         self.assertEqual(['col_0', 'col_1'], list(bound.columns))
 
+    def test_mara_named_keys_without_rule_column_take_the_fixed_header(self):
+        columns = list(MARA_HEADER)
+        columns[columns.index('EAN11')] = 'col_ean'
+        row = [''] * len(MARA_HEADER)
+        row[1] = '10'
+        row[10] = 'ZFG'
+        row[-2] = 'COLA'
+        row[columns.index('col_ean')] = '4600000000000'
+        frame = pd.DataFrame([row], columns=columns)
+        bound = apply_fixed_sap_header(frame, 'MARA')
+        self.assertEqual(list(MARA_HEADER), list(bound.columns))
+        self.assertEqual('4600000000000', bound.iloc[0]['EAN11'])
+
+    def test_named_mara_rule_columns_stay_when_width_differs(self):
+        frame = pd.DataFrame({
+            'MATNR': ['10'], 'MTART': ['ZFG'], 'MAKTX': ['COLA'], 'MATKL': ['1001'],
+            'MEINS': ['CS'], 'EAN11': ['460'], 'WRKST': ['BAN'], 'MTPOS_MARA': ['NORM'],
+            'RMATP': ['11'], 'TEMPB': ['01'], 'MHDHB': ['10'], 'GEWEI': ['KG'],
+            'BRGEW': ['1'], 'NTGEW': ['1'],
+        })
+        bound = apply_fixed_sap_header(frame, 'MARA')
+        self.assertEqual(list(frame.columns), list(bound.columns))
+
+    def test_mara_always_replaces_current_header_when_width_matches(self):
+        columns = list(MARA_HEADER)
+        columns[0] = 'Client'
+        row = ['100', '10'] + [''] * (len(MARA_HEADER) - 2)
+        row[10] = 'ZFG'
+        row[-2] = 'COLA'
+        frame = pd.DataFrame([row], columns=columns)
+        bound = apply_fixed_sap_header(frame, 'MARA')
+        self.assertEqual(list(MARA_HEADER), list(bound.columns))
+        self.assertEqual('10', bound.iloc[0]['MATNR'])
+        self.assertEqual('ZFG', bound.iloc[0]['MTART'])
+        self.assertEqual('COLA', bound.iloc[0]['MAKTX'])
+
     def test_marm_unnamed_columns_take_the_fixed_header(self):
         row = ['100', '10', 'CS', '12', '1', '', '4600000000000'] + [''] * (len(MARM_HEADER) - 7)
         frame = pd.DataFrame([row], columns=[f'col_{i}' for i in range(len(MARM_HEADER))])

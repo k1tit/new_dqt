@@ -92,7 +92,10 @@ def fixed_header_for(table_name: str):
     if name == 'MARC':
         return MARC_HEADER, ('MATNR', 'WERKS')
     if name == 'MARA':
-        return MARA_HEADER, ('MATNR', 'MTART', 'MAKTX')
+        return MARA_HEADER, (
+            'MATNR', 'MTART', 'MAKTX', 'MATKL', 'MEINS', 'EAN11', 'WRKST',
+            'MTPOS_MARA', 'RMATP', 'TEMPB', 'MHDHB', 'GEWEI', 'BRGEW', 'NTGEW',
+        )
     if name == 'MARM':
         return MARM_HEADER, ('MATNR', 'MEINH')
     if name in _AUSP_TABLES:
@@ -150,10 +153,49 @@ def _promote_embedded_header(df: pd.DataFrame, table_name: str, header, needed) 
     return None
 
 
+def _bind_header_by_position(df: pd.DataFrame, table_name: str, header) -> pd.DataFrame:
+    if _row_is_header(df.iloc[0].tolist(), header):
+        out = df.iloc[1:].copy()
+        out.columns = list(header)
+        out.reset_index(drop=True, inplace=True)
+        print(
+            f'   [HEADER] {table_name}: первая строка была шапкой, '
+            f'столбцы привязаны ({len(header)})'
+        )
+        return out
+    current = [_norm(col) for col in df.columns]
+    wanted = [_norm(name) for name in header]
+    out = df.copy()
+    out.columns = list(header)
+    if current != wanted:
+        print(
+            f'   [HEADER] {table_name}: текущая шапка заменена технической '
+            f'({len(header)})'
+        )
+    return out
+
+
 def apply_fixed_sap_header(df: pd.DataFrame, table_name: str) -> pd.DataFrame:
     """Привязывает фиксированную шапку, пока в кадре нет обязательных полей (MATNR, MTART и т.д.)."""
     header, needed = fixed_header_for(table_name)
     if df is None or header is None or not needed:
+        return df
+    table = str(table_name or '').strip().upper()
+    if table == 'MARA':
+        if df.empty:
+            return df
+        if len(df.columns) == len(header):
+            return _bind_header_by_position(df, table_name, header)
+        promoted = _promote_embedded_header(df, table_name, header, ('MATNR', 'MTART', 'MAKTX'))
+        if promoted is not None:
+            if len(promoted.columns) == len(header):
+                return _bind_header_by_position(promoted, table_name, header)
+            return promoted
+        sample = ', '.join(str(col) for col in list(df.columns)[:8])
+        print(
+            f'   [HEADER] {table_name}: шапка не привязана, столбцов {len(df.columns)} '
+            f'(в коде {len(header)}), имена: {sample}'
+        )
         return df
     if df.empty or _names_present(df.columns, needed):
         return df
