@@ -290,7 +290,7 @@ def format_small_scope_comment(rule_code, stats, skip_reason: str = '') -> str:
 
 
 def find_col(df: pd.DataFrame, names: Sequence[str]) -> Optional[str]:
-    if df is None or df.empty:
+    if df is None or not hasattr(df, 'columns') or len(df.columns) == 0:
         return None
     normalized = {
         str(c).strip().upper().replace(' ', '').replace('_', '').replace('.', '').replace('/', '').replace('\\', '').replace('-', ''): c
@@ -537,10 +537,10 @@ def _spr_weight_lookup(loader) -> dict:
     if not frames:
         return {}
     ausp = pd.concat(frames, ignore_index=True)
-    atinn_col = find_col(ausp, ('ATINN',))
-    objek_col = find_col(ausp, ('OBJEK', 'MATNR', 'MATERIAL'))
-    atflv_col = find_col(ausp, ('ATFLV',))
-    atwrt_col = find_col(ausp, ('ATWRT',))
+    atinn_col = find_col(ausp, ('ATINN', 'INTERNALCHARACTERISTIC', 'INTERNALCHAR', 'CHARACTERISTIC'))
+    objek_col = find_col(ausp, ('OBJEK', 'MATNR', 'MATERIAL', 'OBJECT', 'OBJECTKEY'))
+    atflv_col = find_col(ausp, ('ATFLV', 'ATLFV', 'INTERNALFLOATINGPOINT'))
+    atwrt_col = find_col(ausp, ('ATWRT', 'CHARACTERISTICVALUE', 'CHARVALUE'))
     if not atinn_col or not objek_col or (not atflv_col and not atwrt_col):
         return {}
     work = ausp.loc[_atinn_codes(ausp[atinn_col]).isin(atinn)].copy()
@@ -569,15 +569,15 @@ def _marm_rows(loader) -> pd.DataFrame:
     cached = getattr(marm, 'attrs', {}).get('_dq_marm_rows')
     if isinstance(cached, pd.DataFrame):
         return cached
-    matnr_col = find_col(marm, ('MATNR', 'material_code', 'MATERIAL'))
-    meinh_col = find_col(marm, ('MEINH', 'alternative_unit_of_measure_code', 'MEINS'))
+    matnr_col = find_col(marm, ('MATNR', 'material_code', 'MATERIAL', 'MATERIALNUMBER'))
+    meinh_col = find_col(marm, ('MEINH', 'alternative_unit_of_measure_code', 'AUN', 'ALTUNIT', 'ALTERNATIVEUNIT'))
     if not matnr_col or not meinh_col:
         return pd.DataFrame()
     out = marm.copy()
     out['_DQ_MATNR'] = _matnr(out[matnr_col])
     out['_DQ_MEINH'] = _codes(out[meinh_col])
-    umrez_col = find_col(out, ('UMREZ', 'conversion_numerator'))
-    umren_col = find_col(out, ('UMREN', 'conversion_denominator'))
+    umrez_col = find_col(out, ('UMREZ', 'conversion_numerator', 'NUMERATOR', 'COUNTER'))
+    umren_col = find_col(out, ('UMREN', 'conversion_denominator', 'DENOMINATOR', 'DENOMIN', 'DENOM'))
     factor_col = find_col(out, ('conversion_factor', 'UMREN_UMREZ'))
     if factor_col:
         out['_DQ_FACTOR'] = _numbers(out[factor_col])
@@ -587,7 +587,7 @@ def _marm_rows(loader) -> pd.DataFrame:
         out['_DQ_FACTOR'] = numerator / denominator
     else:
         out['_DQ_FACTOR'] = pd.NA
-    ean_col = find_col(out, ('EAN11', 'ean_code', 'EAN'))
+    ean_col = find_col(out, ('EAN11', 'ean_code', 'EAN', 'EANUPC', 'EAN_UPC'))
     out['_DQ_EAN'] = _codes(out[ean_col]) if ean_col else ''
     marm.attrs['_dq_marm_rows'] = out
     return out
@@ -833,7 +833,10 @@ def _evaluate_marm_ean_factor(work, stats, rc, loader, mtart, matnr, value_col) 
     marm = _marm_rows(loader)
     if marm.empty:
         loaded = _load(loader, 'MARM')
-        reason = 'MARM не загружена' if loaded is None or loaded.empty else 'в MARM нет колонок MATNR или MEINH'
+        if loaded is None or loaded.empty:
+            reason = 'MARM не загружена'
+        else:
+            reason = 'в MARM нет колонок MATNR или MEINH: ' + ', '.join(str(c) for c in list(loaded.columns)[:12])
         return _empty_result(f'{rc}: {reason}', stats)
     scope = mtart.isin(EAN_SCOPE_TYPES) & _filled(work[value_col])
     scoped = work.loc[scope].copy()
@@ -1006,7 +1009,10 @@ def _evaluate_pal_reference(work, stats, rc, loader, mtart, matnr, value_col) ->
     marm = _marm_rows(loader)
     if marm.empty:
         loaded = _load(loader, 'MARM')
-        reason = 'MARM не загружена' if loaded is None or loaded.empty else 'в MARM нет колонок MATNR или MEINH'
+        if loaded is None or loaded.empty:
+            reason = 'MARM не загружена'
+        else:
+            reason = 'в MARM нет колонок MATNR или MEINH: ' + ', '.join(str(c) for c in list(loaded.columns)[:12])
         return _empty_result(f'{rc}: {reason}', stats)
     pal = marm.loc[marm['_DQ_MEINH'].eq('PAL') & marm['_DQ_FACTOR'].notna()]
     pal_factor = pal.drop_duplicates('_DQ_MATNR', keep='first').set_index('_DQ_MATNR')['_DQ_FACTOR']
@@ -1074,7 +1080,10 @@ def _evaluate_net_vs_spr(work, stats, rc, loader, mtart, matnr, value_col) -> di
         return _empty_result(f'{rc}: MARA.GEWEI не найден', stats)
     spr = _spr_weight_lookup(loader)
     if not spr:
-        return _empty_result(f'{rc}: AUSP SPR_MM_WEIGHT не найден', stats)
+        ausp = _load(loader, 'AUSP')
+        cols = ', '.join(str(c) for c in list(getattr(ausp, 'columns', []))[:12]) if ausp is not None else ''
+        extra = f', AUSP строк {0 if ausp is None else len(ausp):,}, колонки: {cols}' if cols or ausp is not None else ''
+        return _empty_result(f'{rc}: AUSP SPR_MM_WEIGHT не найден{extra}', stats)
     net = _numbers(work[value_col])
     grams = _weight_grams(net, work[unit_col])
     scope = mtart.isin({'ZSF', 'ZRW'}) & net.notna() & net.ne(0) & grams.notna() & matnr.map(lambda key: key in spr)
@@ -1111,7 +1120,8 @@ def _load(loader: Callable[[str], pd.DataFrame], table_name: str) -> pd.DataFram
     try:
         value = loader(table_name)
         return value if value is not None else pd.DataFrame()
-    except Exception:
+    except Exception as exc:
+        print(f'      [WARN] не удалось прочитать {table_name}: {exc}')
         return pd.DataFrame()
 
 
@@ -1469,7 +1479,12 @@ def _evaluate_bpp_mvgr_match(bpp_rows: pd.DataFrame, loader, stats: dict, rc: st
     mvke = _load(loader, 'MVKE')
     mara = _load(loader, 'MARA')
     if bp is None or bp.empty or pack is None or pack.empty:
-        return _empty_result(f'{rc}: нет ZMDM_BP_CODE или ZMDM_PACK_CODE', stats)
+        bp_state = 'нет' if bp is None or bp.empty else f'{len(bp):,} строк'
+        pack_state = 'нет' if pack is None or pack.empty else f'{len(pack):,} строк'
+        return _empty_result(
+            f'{rc}: нет ZMDM_BP_CODE или ZMDM_PACK_CODE (BP: {bp_state}, PACK: {pack_state})',
+            stats,
+        )
     if mvke is None or mvke.empty:
         return _empty_result(f'{rc}: MVKE не загружена', stats)
     brand_by_bp = _code_lookup(bp, ('ATWRT4', 'ATWRT', 'BP_CODE'), ('MVGR1', 'mvgr1', 'bpp_brand_code'))
@@ -2437,7 +2452,7 @@ def _empty_mara_mmsta_keys(mara: pd.DataFrame):
     if mara is None or mara.empty:
         return None
     matnr_col = find_col(mara, ('MATNR', 'material_code', 'MATERIAL'))
-    mmsta_col = find_col(mara, ('MMSTA',))
+    mmsta_col = find_col(mara, ('MMSTA', 'MSTAE'))
     if not matnr_col or not mmsta_col:
         return None
     keys = _matnr(mara[matnr_col])
@@ -2458,6 +2473,67 @@ def _restrict_to_empty_mara_mmsta(df: pd.DataFrame, table_name: str, loader: Cal
     return kept, None
 
 
+BLOCKED_VMSTA = frozenset({'03', '99'})
+
+
+def _vmsta_codes(series: pd.Series) -> pd.Series:
+    codes = _codes(series)
+    numeric = codes.str.fullmatch(r'\d+').fillna(False)
+    return codes.where(~numeric, codes.str.zfill(2))
+
+
+def _vmsta_blocked(series: pd.Series) -> pd.Series:
+    return _vmsta_codes(series).isin(BLOCKED_VMSTA)
+
+
+def _blocked_vmsta_matnrs(mvke: pd.DataFrame):
+    if mvke is None or mvke.empty:
+        return None
+    matnr_col = find_col(mvke, ('MATNR', 'material_code', 'MATERIAL'))
+    vmsta_col = find_col(mvke, ('VMSTA', 'distribution_chain_status'))
+    if not matnr_col or not vmsta_col:
+        return None
+    work = mvke
+    vkorg_col = find_col(mvke, ('VKORG', 'sales_org_code'))
+    vtweg_col = find_col(mvke, ('VTWEG', 'distribution_channel_code'))
+    if vkorg_col and vtweg_col:
+        sales = (
+            _codes(mvke[vkorg_col]).str.zfill(4).eq('0001')
+            & _codes(mvke[vtweg_col]).str.zfill(2).eq('01')
+        )
+        if bool(sales.any()):
+            work = mvke.loc[sales]
+    blocked = _vmsta_blocked(work[vmsta_col])
+    return {key for key in _matnr(work.loc[blocked, matnr_col]).tolist() if key and key != '0'}
+
+
+def _restrict_blocked_vmsta(df: pd.DataFrame, table_name: str, loader: Callable[[str], pd.DataFrame]):
+    if df is None or df.empty:
+        return df, None
+    table = str(table_name or '').strip().upper()
+    mvke = _load(loader, 'MVKE')
+    if (mvke is None or mvke.empty) and table == 'MVKE':
+        mvke = df
+    if find_col(mvke, ('VMSTA', 'distribution_chain_status')) is None:
+        return df.iloc[0:0].copy(), f'{table_name}: MVKE.VMSTA не найден — нельзя исключить блокировку 03/99'
+    if table == 'MVKE':
+        vmsta_col = find_col(df, ('VMSTA', 'distribution_chain_status'))
+        if vmsta_col:
+            df = df.loc[~_vmsta_blocked(df[vmsta_col])].copy()
+            if df.empty:
+                return df, f'{table_name}: нет строк без блокировки MVKE.VMSTA 03/99'
+    blocked = _blocked_vmsta_matnrs(mvke) or set()
+    if not blocked:
+        return df, None
+    key_col = find_col(df, ('MATNR', 'material_code', 'MATERIAL', 'OBJEK'))
+    if not key_col:
+        return df.iloc[0:0].copy(), f'{table_name}: нет MATNR для фильтра MVKE.VMSTA'
+    kept = df.loc[~_matnr(df[key_col]).isin(blocked)].copy()
+    if kept.empty:
+        return kept, f'{table_name}: нет строк без блокировки MVKE.VMSTA 03/99'
+    return kept, None
+
+
 def evaluate_material_rule(
     df: pd.DataFrame,
     table_name: str,
@@ -2470,6 +2546,9 @@ def evaluate_material_rule(
     df, mmsta_reason = _restrict_to_empty_mara_mmsta(df, table, loader)
     if mmsta_reason:
         return _no_rows_after_filters(mmsta_reason, {'input': 0, 'after_mmsta': 0})
+    df, vmsta_reason = _restrict_blocked_vmsta(df, table, loader)
+    if vmsta_reason:
+        return _no_rows_after_filters(vmsta_reason, {'input': 0, 'after_vmsta': 0})
     # Код не из этих множеств уходит в общий валидатор: пустая ячейка колонки станет ошибкой полноты.
     if rc in MARA_RULE_CODES and table == 'MARA':
         return evaluate_mara_rule(df, rc, value_col, _load(loader, 'MAKT'), loader)

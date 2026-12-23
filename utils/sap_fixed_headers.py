@@ -76,6 +76,33 @@ _AUSP_TABLES = frozenset({
     'AUSP_CLASS',
     'AUSP_CLASSIFICATION',
 })
+_COLUMN_ALIASES = {
+    'MARM': {
+        'MATNR': ('MATNR', 'MATERIAL', 'MATERIALNUMBER', 'MATERIAL_NUMBER'),
+        'MEINH': ('MEINH', 'AUN', 'AUNIT', 'ALTUNIT', 'ALTERNATIVEUNIT', 'ALTERNATIVEUNITOFMEASURE', 'ALTERNATIVE_UNIT'),
+        'UMREZ': ('UMREZ', 'NUMERATOR', 'COUNTER'),
+        'UMREN': ('UMREN', 'DENOMINATOR', 'DENOMIN', 'DENOM'),
+        'EAN11': ('EAN11', 'EANUPC', 'EAN', 'EAN_UPC'),
+    },
+    'AUSP': {
+        'OBJEK': ('OBJEK', 'OBJECT', 'OBJECTKEY', 'OBJECT_KEY'),
+        'ATINN': ('ATINN', 'INTERNALCHARACTERISTIC', 'INTERNALCHAR', 'CHARACTERISTIC', 'INTCHAR'),
+        'ATWRT': ('ATWRT', 'CHARACTERISTICVALUE', 'CHARVALUE', 'VALUE'),
+        'ATFLV': ('ATFLV', 'ATLFV', 'INTERNALFLOATINGPOINT', 'FLOATVALUE', 'INTERNAL_FLOAT'),
+        'KLART': ('KLART', 'CLASSTYPE', 'CLASS_TYPE'),
+    },
+    'ZMDM_BP_CODE': {
+        'ATWRT4': ('ATWRT4', 'ATWRT', 'BP_CODE', 'BPCODE'),
+        'MVGR1': ('MVGR1', 'BRAND', 'BPP_BRAND_CODE'),
+        'MVGR2': ('MVGR2', 'FLAVOUR', 'FLAVOR', 'BPP_FLAVOUR_CODE'),
+    },
+    'ZMDM_PACK_CODE': {
+        'PACKAGE_CODE': ('PACKAGE_CODE', 'PACK_CODE', 'PACKAGECODE', 'ATWRT'),
+        'PACK_TYPE': ('PACK_TYPE', 'PACKTYPE', 'MVGR3'),
+        'PACK_SIZE': ('PACK_SIZE', 'PACKSIZE', 'MVGR4'),
+        'SALES_UNIT': ('SALES_UNIT', 'SALESUNIT', 'MVGR5'),
+    },
+}
 
 
 def _norm(value) -> str:
@@ -175,12 +202,58 @@ def _bind_header_by_position(df: pd.DataFrame, table_name: str, header) -> pd.Da
     return out
 
 
+def _alias_map_for(table_name: str) -> dict:
+    table = str(table_name or '').strip().upper()
+    if table in _AUSP_TABLES:
+        return _COLUMN_ALIASES['AUSP']
+    return _COLUMN_ALIASES.get(table, {})
+
+
+def _rename_known_aliases(df: pd.DataFrame, table_name: str) -> pd.DataFrame:
+    aliases = _alias_map_for(table_name)
+    if df is None or not aliases:
+        return df
+    have = {_norm(col): col for col in df.columns}
+    rename = {}
+    taken = {_norm(col) for col in df.columns}
+    for canonical, names in aliases.items():
+        if _norm(canonical) in taken:
+            continue
+        for alias in names:
+            hit = have.get(_norm(alias))
+            if hit is None:
+                continue
+            rename[hit] = canonical
+            taken.add(_norm(canonical))
+            break
+    if not rename:
+        return df
+    out = df.rename(columns=rename)
+    print(f'   [HEADER] {table_name}: имена выгрузки приведены к техническим {rename}')
+    return out
+
+
+def _columns_look_unnamed(columns) -> bool:
+    names = [str(col).strip() for col in columns]
+    if not names:
+        return False
+    unnamed = 0
+    for name in names:
+        key = _norm(name)
+        if not key or key.startswith('COL') or key.startswith('UNNAMED') or key.isdigit():
+            unnamed += 1
+    return unnamed >= max(1, int(len(names) * 0.6))
+
+
 def apply_fixed_sap_header(df: pd.DataFrame, table_name: str) -> pd.DataFrame:
     """Привязывает фиксированную шапку, пока в кадре нет обязательных полей (MATNR, MTART и т.д.)."""
-    header, needed = fixed_header_for(table_name)
-    if df is None or header is None or not needed:
+    if df is None:
         return df
     table = str(table_name or '').strip().upper()
+    df = _rename_known_aliases(df, table_name)
+    header, needed = fixed_header_for(table_name)
+    if header is None or not needed:
+        return df
     if table == 'MARA':
         if df.empty:
             return df
@@ -197,11 +270,35 @@ def apply_fixed_sap_header(df: pd.DataFrame, table_name: str) -> pd.DataFrame:
             f'(в коде {len(header)}), имена: {sample}'
         )
         return df
+    if table in _AUSP_TABLES and not df.empty and len(df.columns) == len(header):
+        return _bind_header_by_position(df, table_name, header)
     if df.empty or _names_present(df.columns, needed):
         return df
     promoted = _promote_embedded_header(df, table_name, header, needed)
     if promoted is not None:
-        return promoted
+        promoted = _rename_known_aliases(promoted, table_name)
+        if _names_present(promoted.columns, needed):
+            return promoted
+        df = promoted
+    if table == 'MARM' and len(df.columns) == len(header) - 1 and _columns_look_unnamed(df.columns):
+        out = df.copy()
+        out.columns = list(header[1:])
+        print(
+            f'   [HEADER] {table_name}: шапка без MANDT привязана по позиции '
+            f'({len(out.columns)})'
+        )
+        return out
+    if table == 'MARM' and _columns_look_unnamed(df.columns) and 3 <= len(df.columns) <= len(header):
+        width = len(df.columns)
+        names = list(header[:width]) if _norm(df.columns[0]) in {'', 'COL0', 'UNNAMED0', '0'} or width == len(header) else list(header[1:width + 1])
+        if len(names) == width:
+            out = df.copy()
+            out.columns = names
+            print(
+                f'   [HEADER] {table_name}: безымянные столбцы привязаны по позиции '
+                f'({width})'
+            )
+            return out
     if len(df.columns) == len(header):
         if _row_is_header(df.iloc[0].tolist(), header):
             out = df.iloc[1:].copy()

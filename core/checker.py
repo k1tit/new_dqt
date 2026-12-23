@@ -2231,9 +2231,13 @@ class FastDataQualityChecker:
                     loaded = self._apply_rule_time_column_map(loaded.copy(), requested_table)
                     from utils.material_rule_evaluator import filter_frame_to_marc_matnrs, material_table_uses_marc_matnr_scope
                     if material_table_uses_marc_matnr_scope(requested_table):
-                        loaded, _, _ = filter_frame_to_marc_matnrs(
+                        scoped, matnr_col, skip_reason = filter_frame_to_marc_matnrs(
                             loaded, requested_table, self._marc_material_numbers()
                         )
+                        if skip_reason and matnr_col is None:
+                            print(f'      [WARN] {requested_table}: {skip_reason}, колонки: {list(loaded.columns)[:12]}')
+                        else:
+                            loaded = scoped
                     self._material_rule_table_cache[cache_key] = loaded
                 return loaded
 

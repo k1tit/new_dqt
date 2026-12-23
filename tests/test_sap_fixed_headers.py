@@ -134,6 +134,27 @@ class FixedSapHeaderTests(unittest.TestCase):
         bound = apply_fixed_sap_header(frame, 'MARM')
         self.assertEqual(['MATNR', 'MEINH', 'UMREZ', 'UMREN'], list(bound.columns))
 
+    def test_marm_export_aliases_become_technical_names(self):
+        frame = pd.DataFrame({'Material': ['10'], 'AUn': ['CS'], 'Numerator': ['12'], 'Denom': ['1']})
+        bound = apply_fixed_sap_header(frame, 'MARM')
+        self.assertEqual('10', bound.iloc[0]['MATNR'])
+        self.assertEqual('CS', bound.iloc[0]['MEINH'])
+
+    def test_marm_without_mandt_unnamed_columns_bind(self):
+        row = ['10', 'CS', '12', '1'] + [''] * (len(MARM_HEADER) - 5)
+        frame = pd.DataFrame([row], columns=[f'col_{i}' for i in range(len(MARM_HEADER) - 1)])
+        bound = apply_fixed_sap_header(frame, 'MARM')
+        self.assertEqual('10', bound.iloc[0]['MATNR'])
+        self.assertEqual('CS', bound.iloc[0]['MEINH'])
+
+    def test_ausp_width_39_always_takes_technical_header(self):
+        columns = [f'col_{i}' for i in range(len(AUSP_HEADER))]
+        row = ['100', '15', '841'] + [''] * (len(AUSP_HEADER) - 3)
+        frame = pd.DataFrame([row], columns=columns)
+        bound = apply_fixed_sap_header(frame, 'AUSP')
+        self.assertEqual(list(AUSP_HEADER), list(bound.columns))
+        self.assertEqual('841', bound.iloc[0]['ATINN'])
+
     def test_ausp_width_is_not_renamed_as_makt(self):
         frame = pd.DataFrame([['x'] * len(AUSP_HEADER)], columns=[f'col_{i}' for i in range(len(AUSP_HEADER))])
         bound = apply_fixed_sap_header(frame, 'MAKT')

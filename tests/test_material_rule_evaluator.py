@@ -138,7 +138,24 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         marm = pd.DataFrame({'col_0': ['1'], 'col_1': ['CS']})
         loader = lambda name: marm if str(name).upper() == 'MARM' else pd.DataFrame()
         result = evaluate_mara_rule(mara, 'RPCONF_15.1', 'EAN11', self.makt, loader)
-        self.assertEqual('RPCONF_15.1: в MARM нет колонок MATNR или MEINH', result['skip_reason'])
+        self.assertTrue(str(result['skip_reason']).startswith('RPCONF_15.1: в MARM нет колонок MATNR или MEINH'))
+
+    def test_rpconf_15_1_reads_marm_aun_alias(self):
+        mara = pd.DataFrame({
+            'MATNR': ['1', '2'],
+            'MTART': ['ZFG', 'ZFG'],
+            'EAN11': ['111', '222'],
+        })
+        marm = pd.DataFrame({
+            'Material': ['1', '1', '2'],
+            'AUn': ['CS', 'PAL', 'CS'],
+            'Numerator': ['12', '48', '12'],
+            'Denom': ['1', '1', '1'],
+            'EAN/UPC': ['111', '111', '222'],
+        })
+        loader = lambda name: marm if str(name).upper() == 'MARM' else pd.DataFrame()
+        result = evaluate_mara_rule(mara, 'RPCONF_15.1', 'EAN11', self.makt, loader)
+        self._assert_result(result, 2, 1)
 
     def test_rpc253_16_uses_group_description_reference(self):
         mara = pd.DataFrame({
@@ -975,9 +992,15 @@ class MvkeCompletenessTests(unittest.TestCase):
         self.assertEqual([True, False], list(result['ok_mask']))
 
     def _run(self, mvke, rule_code, column, tables):
+        work = mvke.copy()
+        if 'VMSTA' not in work.columns:
+            work['VMSTA'] = ''
+        tables = dict(tables)
+        tables.setdefault('MVKE', work)
+
         def load(name):
             return tables.get(name, pd.DataFrame())
-        return evaluate_material_rule(mvke, 'MVKE', rule_code, column, load)
+        return evaluate_material_rule(work, 'MVKE', rule_code, column, load)
 
     def test_pack_size_ss_ms_uses_volume_from_description(self):
         tables = {
@@ -1247,14 +1270,69 @@ class EmptyMaraMmstaFilterTests(unittest.TestCase):
         })
         makt = pd.DataFrame({'MATNR': ['10', '20'], 'MAKTX': ['COLA', 'WATER']})
 
-        def load(name):
-            return {'MARA': mara, 'MAKT': makt}.get(name, pd.DataFrame())
+        mvke = pd.DataFrame({
+            'MATNR': ['10', '20'],
+            'VKORG': ['0001', '0001'],
+            'VTWEG': ['01', '01'],
+            'MTPOS': ['NORM', 'NORM'],
+            'VMSTA': ['', ''],
+        })
 
-        mvke = pd.DataFrame({'MATNR': ['10', '20'], 'MTPOS': ['NORM', 'NORM']})
+        def load(name):
+            return {'MARA': mara, 'MAKT': makt, 'MVKE': mvke}.get(name, pd.DataFrame())
+
         result = evaluate_material_rule(mvke, 'MVKE', 'RPCOMP_199.1', 'MTPOS', load)
         self.assertEqual(['10'], list(result['df']['MATNR']))
         mara_rule = evaluate_material_rule(mara, 'MARA', 'RPCONF_166.1', 'MEINS', load)
         self.assertEqual(['10'], list(mara_rule['df']['MATNR']))
+
+    def test_filled_mstae_drops_the_material_when_mara_has_no_mmsta(self):
+        mara = pd.DataFrame({
+            'MATNR': ['10', '20'],
+            'MTART': ['ZFG', 'ZFG'],
+            'MEINS': ['ST', 'ST'],
+            'MSTAE': ['', '99'],
+        })
+        makt = pd.DataFrame({'MATNR': ['10', '20'], 'MAKTX': ['COLA', 'WATER']})
+
+        mvke = pd.DataFrame({
+            'MATNR': ['10', '20'],
+            'VKORG': ['0001', '0001'],
+            'VTWEG': ['01', '01'],
+            'VMSTA': ['', ''],
+        })
+
+        def load(name):
+            return {'MARA': mara, 'MAKT': makt, 'MVKE': mvke}.get(name, pd.DataFrame())
+
+        mara_rule = evaluate_material_rule(mara, 'MARA', 'RPCONF_166.1', 'MEINS', load)
+        self.assertEqual(['10'], list(mara_rule['df']['MATNR']))
+        self.assertEqual([False], list(mara_rule['ok_mask']))
+
+    def test_blocked_vmsta_03_and_99_drop_the_material(self):
+        mara = pd.DataFrame({
+            'MATNR': ['10', '20', '30'],
+            'MTART': ['ZFG', 'ZFG', 'ZFG'],
+            'MEINS': ['ST', 'ST', 'ST'],
+            'MSTAE': ['', '', ''],
+        })
+        makt = pd.DataFrame({'MATNR': ['10', '20', '30'], 'MAKTX': ['COLA', 'WATER', 'JUICE']})
+        mvke = pd.DataFrame({
+            'MATNR': ['10', '20', '30'],
+            'VKORG': ['0001', '0001', '0001'],
+            'VTWEG': ['01', '01', '01'],
+            'MTPOS': ['NORM', 'NORM', 'NORM'],
+            'VMSTA': ['', '03', '99'],
+        })
+
+        def load(name):
+            return {'MARA': mara, 'MAKT': makt, 'MVKE': mvke}.get(name, pd.DataFrame())
+
+        mara_rule = evaluate_material_rule(mara, 'MARA', 'RPCONF_166.1', 'MEINS', load)
+        self.assertEqual(['10'], list(mara_rule['df']['MATNR']))
+        self.assertEqual([False], list(mara_rule['ok_mask']))
+        mvke_rule = evaluate_material_rule(mvke, 'MVKE', 'RPCOMP_199.1', 'MTPOS', load)
+        self.assertTrue(mvke_rule['df'].empty or list(mvke_rule['df']['MATNR']) == ['10'])
 
 
 class SmallScopeCommentTests(unittest.TestCase):

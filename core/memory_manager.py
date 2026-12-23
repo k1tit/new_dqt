@@ -370,6 +370,12 @@ class MemoryManager:
                 tu = str(t).strip().upper()
                 if tu.startswith('ZBUT0000P3VVI9'):
                     return t
+        compact = logical_upper.replace('_', '').replace(' ', '')
+        if compact:
+            for t in all_in_db:
+                tu = str(t).strip().upper().replace('_', '').replace(' ', '')
+                if tu == compact:
+                    return t
         return None
 
     def _register_logical_table_aliases(self):
@@ -506,7 +512,7 @@ class MemoryManager:
             requested = {str(t).strip().upper() for t in table_names}
             bpp_requested = any(is_material_bpp_ausp_table(t) for t in requested)
             if requested & {'MARA', 'MAKT', 'MARC', 'MVKE', 'AUSP', 'AUSP_EQUIPMENT'} or bpp_requested:
-                for ref in ('MARA', 'MAKT', 'MARM', 'CABN'):
+                for ref in ('MARA', 'MAKT', 'MARM', 'CABN', 'ZMDM_BP_CODE', 'ZMDM_PACK_CODE', 'MVKE'):
                     match = self._find_table_in_db(ref, all_in_db)
                     if match:
                         to_load.add(match)
@@ -699,9 +705,12 @@ class MemoryManager:
             cols = [r[1] for r in conn.execute(f'PRAGMA table_info("{physical}")').fetchall()]
             atinn_col = None
             for c in cols:
-                if re.sub('[^A-Za-z0-9]', '', str(c).upper()) == 'ATINN':
+                key = re.sub('[^A-Za-z0-9]', '', str(c).upper())
+                if key in {'ATINN', 'INTERNALCHARACTERISTIC', 'INTERNALCHAR', 'CHARACTERISTIC'}:
                     atinn_col = c
                     break
+            if not atinn_col and len(cols) == 39:
+                atinn_col = cols[2]
             if not atinn_col:
                 return pd.DataFrame()
             in_list = ','.join(str(n) for n in sorted(set(nums)))
@@ -1168,6 +1177,9 @@ class MemoryManager:
             out = self._apply_adrc_reserved_filter(out, table_name)
         if out is not None and len(out) > 0:
             out = self._drop_fully_empty_rows(out, log_label=table_name)
+        if out is not None and len(getattr(out, 'columns', [])) > 0:
+            from utils.sap_fixed_headers import apply_fixed_sap_header
+            out = apply_fixed_sap_header(out, table_name)
         return out
 
     def _apply_adrc_reserved_filter(self, df, table_name='ADRC'):
