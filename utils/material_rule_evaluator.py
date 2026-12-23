@@ -316,17 +316,10 @@ def _codes(series: pd.Series) -> pd.Series:
 
 def _atinn_codes(series: pd.Series) -> pd.Series:
     text = _codes(series)
-
-    def _norm(value: str) -> str:
-        if not value:
-            return ''
-        try:
-            return str(int(float(value)))
-        except (TypeError, ValueError):
-            stripped = value.lstrip('0')
-            return stripped or '0'
-
-    return text.map(_norm)
+    numeric = pd.to_numeric(text, errors='coerce')
+    normalized = numeric.astype('Int64').astype(str).replace('<NA>', '')
+    fallback = text.str.lstrip('0').replace('', '0')
+    return normalized.where(numeric.notna(), fallback).where(text.ne(''), '')
 
 
 def _matnr(series: pd.Series) -> pd.Series:
@@ -414,20 +407,32 @@ def _attach_material_description(mara: pd.DataFrame, makt: pd.DataFrame) -> tupl
 
 
 def _scope_mara_not_abp(mara: pd.DataFrame, makt: pd.DataFrame, rule_code: str) -> tuple[pd.DataFrame, dict, Optional[str]]:
+    cached = getattr(mara, 'attrs', {}).get('_dq_mara_abp_scope')
+    if isinstance(cached, tuple) and len(cached) == 3:
+        work, stats, skip_reason = cached
+        stats = dict(stats)
+        if skip_reason:
+            return work.iloc[0:0].copy(), stats, f'{rule_code}: {skip_reason}'
+        return work.copy(), stats, None
     stats = {'input': len(mara), 'description_matched': 0, 'after_abp': 0, 'evaluated': 0}
     work, desc_col = _attach_material_description(mara, makt)
     if not desc_col:
-        return work.iloc[0:0].copy(), stats, f'{rule_code}: MAKT.MAKTX (SPRAS=E) не найден — нельзя применить NOT LIKE %ABP%'
+        reason = 'MAKT.MAKTX (SPRAS=E) не найден — нельзя применить NOT LIKE %ABP%'
+        mara.attrs['_dq_mara_abp_scope'] = (work.iloc[0:0].copy(), stats, reason)
+        return work.iloc[0:0].copy(), stats, f'{rule_code}: {reason}'
     stats['description_matched'] = int(_filled(work[desc_col]).sum())
     if stats['description_matched'] == 0:
-        return work.iloc[0:0].copy(), stats, (
-            f'{rule_code}: MARA не сджойнилась с MAKT по MATNR — '
+        reason = (
+            'MARA не сджойнилась с MAKT по MATNR — '
             'проверьте колонки MATNR/MATERIAL_NUMBER и формат ключа'
         )
+        mara.attrs['_dq_mara_abp_scope'] = (work.iloc[0:0].copy(), stats, reason)
+        return work.iloc[0:0].copy(), stats, f'{rule_code}: {reason}'
     non_abp = _filled(work[desc_col]) & ~work[desc_col].astype(str).str.contains('ABP', case=False, na=False)
     work = work.loc[non_abp].copy()
     stats['after_abp'] = len(work)
-    return work, stats, None
+    mara.attrs['_dq_mara_abp_scope'] = (work, stats, None)
+    return work.copy(), stats, None
 
 
 def _numbers(series: pd.Series) -> pd.Series:
@@ -487,6 +492,9 @@ def _mvke_sales_rows(loader) -> pd.DataFrame:
     mvke = _load(loader, 'MVKE')
     if mvke is None or mvke.empty:
         return pd.DataFrame()
+    cached = getattr(mvke, 'attrs', {}).get('_dq_mvke_sales_rows')
+    if isinstance(cached, pd.DataFrame):
+        return cached
     matnr_col = find_col(mvke, ('MATNR', 'material_code', 'MATERIAL'))
     vkorg_col = find_col(mvke, ('VKORG', 'sales_org_code'))
     vtweg_col = find_col(mvke, ('VTWEG', 'distribution_channel_code'))
@@ -496,12 +504,25 @@ def _mvke_sales_rows(loader) -> pd.DataFrame:
     out['_DQ_MATNR'] = _matnr(out[matnr_col])
     out['_DQ_VKORG'] = _codes(out[vkorg_col]).str.zfill(4)
     out['_DQ_VTWEG'] = _codes(out[vtweg_col]).str.zfill(2)
+    mvke.attrs['_dq_mvke_sales_rows'] = out
     return out
 
 
 def _bpp_lookup(loader) -> dict:
     from utils.mvke_conformity_rules import _characteristic_lookup
-    return _characteristic_lookup(loader, 'CCHBC_BPP_CODE', material_class_only=True)
+    cache = getattr(loader, '_dq_lookup_cache', None)
+    if cache is None:
+        cache = {}
+        try:
+            loader._dq_lookup_cache = cache
+        except Exception:
+            cache = None
+    if cache is not None and 'CCHBC_BPP_CODE' in cache:
+        return cache['CCHBC_BPP_CODE']
+    found = _characteristic_lookup(loader, 'CCHBC_BPP_CODE', material_class_only=True)
+    if cache is not None:
+        cache['CCHBC_BPP_CODE'] = found
+    return found
 
 
 def _spr_weight_lookup(loader) -> dict:
@@ -545,6 +566,9 @@ def _marm_rows(loader) -> pd.DataFrame:
     marm = _load(loader, 'MARM')
     if marm is None or marm.empty:
         return pd.DataFrame()
+    cached = getattr(marm, 'attrs', {}).get('_dq_marm_rows')
+    if isinstance(cached, pd.DataFrame):
+        return cached
     matnr_col = find_col(marm, ('MATNR', 'material_code', 'MATERIAL'))
     meinh_col = find_col(marm, ('MEINH', 'alternative_unit_of_measure_code', 'MEINS'))
     if not matnr_col or not meinh_col:
@@ -565,6 +589,7 @@ def _marm_rows(loader) -> pd.DataFrame:
         out['_DQ_FACTOR'] = pd.NA
     ean_col = find_col(out, ('EAN11', 'ean_code', 'EAN'))
     out['_DQ_EAN'] = _codes(out[ean_col]) if ean_col else ''
+    marm.attrs['_dq_marm_rows'] = out
     return out
 
 
@@ -847,61 +872,65 @@ def _evaluate_ban_consistency(work, stats, rc, loader, mtart, matkl, matnr) -> d
             return _empty_result(f'{rc}: MVKE.{names[0]} не найден', stats)
         cols[key] = col
     bpp = _bpp_lookup(loader)
-    mara_by_matnr = {}
-    for key, ban, group, material_type in zip(matnr, _matnr(work[wrkst_col]), matkl, mtart):
-        if key and key != '0' and key not in mara_by_matnr:
-            mara_by_matnr[key] = {'ban': ban if ban != '0' else '', 'group': group, 'type': material_type}
-    sales_by_matnr = sales.set_index('_DQ_MATNR')
+    mara_keys = matnr.loc[matnr.ne('') & matnr.ne('0')]
+    mara_ban = _matnr(work[wrkst_col]).where(_matnr(work[wrkst_col]).ne('0'), '')
+    mara_frame = pd.DataFrame({
+        'key': matnr,
+        'ban': mara_ban,
+        'group': matkl,
+        'type': mtart,
+    })
+    mara_frame = mara_frame.loc[mara_frame['key'].isin(mara_keys)].drop_duplicates('key', keep='first').set_index('key')
+    sales_one = sales.drop_duplicates('_DQ_MATNR', keep='first').set_index('_DQ_MATNR')
     scope = mtart.str.startswith('ZFG') & ~matkl.eq('1110000')
     scoped = work.loc[scope].copy()
-    keep = []
-    ok_flags = []
-    for idx, key in zip(scoped.index, matnr.loc[scoped.index]):
-        sku = mara_by_matnr.get(key)
-        if not sku or not sku['ban']:
-            continue
-        ban = mara_by_matnr.get(sku['ban'])
-        if not ban or not str(ban['type']).startswith('ZFG') or ban['group'] != '1110000':
-            continue
-        if key not in sales_by_matnr.index or sku['ban'] not in sales_by_matnr.index:
-            continue
-        sku_sales = sales_by_matnr.loc[key]
-        ban_sales = sales_by_matnr.loc[sku['ban']]
-        sku_bpp = bpp.get(key, '')
-        ban_bpp = bpp.get(sku['ban'], '')
-        values = [
-            sku['ban'], ban['ban'], sku_bpp, ban_bpp,
-            _codes(pd.Series([sku_sales[cols['brand']]])).iloc[0],
-            _codes(pd.Series([ban_sales[cols['brand']]])).iloc[0],
-            _codes(pd.Series([sku_sales[cols['flavour']]])).iloc[0],
-            _codes(pd.Series([ban_sales[cols['flavour']]])).iloc[0],
-            _codes(pd.Series([sku_sales[cols['pack_type']]])).iloc[0],
-            _codes(pd.Series([ban_sales[cols['pack_type']]])).iloc[0],
-            _codes(pd.Series([sku_sales[cols['pack_size']]])).iloc[0],
-            _codes(pd.Series([ban_sales[cols['pack_size']]])).iloc[0],
-            _codes(pd.Series([sku_sales[cols['sales_unit']]])).iloc[0],
-            _codes(pd.Series([ban_sales[cols['sales_unit']]])).iloc[0],
-            _codes(pd.Series([sku_sales[cols['hierarchy']]])).iloc[0],
-            _codes(pd.Series([ban_sales[cols['hierarchy']]])).iloc[0],
-        ]
-        if any(not item for item in values):
-            continue
-        sku_l4 = values[14][:11]
-        same = (
-            values[0] == values[1]
-            and values[2] == values[3]
-            and values[4] == values[5]
-            and values[8] == values[9]
-            and values[10] == values[11]
-            and values[12] == values[13]
-            and values[14] == values[15]
-        )
-        if sku_l4 != '01010022145':
-            same = same and values[6] == values[7]
-        keep.append(idx)
-        ok_flags.append(bool(same))
+    keys = matnr.loc[scoped.index]
+    sku_ban = keys.map(mara_frame['ban']).fillna('')
+    ban_type = sku_ban.map(mara_frame['type']).fillna('')
+    ban_group = sku_ban.map(mara_frame['group']).fillna('')
+    ban_ban = sku_ban.map(mara_frame['ban']).fillna('')
+    keep = (
+        sku_ban.ne('')
+        & ban_type.str.startswith('ZFG')
+        & ban_group.eq('1110000')
+        & keys.isin(sales_one.index)
+        & sku_ban.isin(sales_one.index)
+    )
     scoped = scoped.loc[keep].copy()
-    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+    keys = keys.loc[scoped.index]
+    sku_ban = sku_ban.loc[scoped.index]
+    ban_ban = ban_ban.loc[scoped.index]
+    sku_bpp = keys.map(bpp).fillna('')
+    ban_bpp = sku_ban.map(bpp).fillna('')
+    field_ok = pd.Series(True, index=scoped.index)
+    pairs = {}
+    for name, col in cols.items():
+        sku_val = _codes(keys.map(sales_one[col]))
+        ban_val = _codes(sku_ban.map(sales_one[col]))
+        pairs[name] = (sku_val, ban_val)
+        field_ok &= sku_val.ne('') & ban_val.ne('')
+    keep_filled = (
+        sku_ban.ne('') & ban_ban.ne('') & sku_bpp.ne('') & ban_bpp.ne('') & field_ok
+    )
+    scoped = scoped.loc[keep_filled].copy()
+    keys = keys.loc[scoped.index]
+    sku_ban = sku_ban.loc[scoped.index]
+    ban_ban = ban_ban.loc[scoped.index]
+    sku_bpp = sku_bpp.loc[scoped.index]
+    ban_bpp = ban_bpp.loc[scoped.index]
+    same = (
+        sku_ban.eq(ban_ban)
+        & sku_bpp.eq(ban_bpp)
+        & pairs['brand'][0].loc[scoped.index].eq(pairs['brand'][1].loc[scoped.index])
+        & pairs['pack_type'][0].loc[scoped.index].eq(pairs['pack_type'][1].loc[scoped.index])
+        & pairs['pack_size'][0].loc[scoped.index].eq(pairs['pack_size'][1].loc[scoped.index])
+        & pairs['sales_unit'][0].loc[scoped.index].eq(pairs['sales_unit'][1].loc[scoped.index])
+        & pairs['hierarchy'][0].loc[scoped.index].eq(pairs['hierarchy'][1].loc[scoped.index])
+    )
+    flavour_same = pairs['flavour'][0].loc[scoped.index].eq(pairs['flavour'][1].loc[scoped.index])
+    sku_l4 = pairs['hierarchy'][0].loc[scoped.index].str[:11]
+    same = same & (sku_l4.eq('01010022145') | flavour_same)
+    return _finish_mara(scoped, same, rc, stats)
 
 
 def _conf_description_like(description: str, pattern: str) -> bool:
@@ -1006,37 +1035,37 @@ def _evaluate_weight_range(work, stats, rc, matkl, matkl_col, value_col) -> dict
     if desc_col:
         scope = scope & ~work[desc_col].astype(str).str.contains('ABP', case=False, na=False)
     scoped = work.loc[scope].copy()
-    ok_flags = []
-    for idx in scoped.index:
-        group = matkl.loc[idx]
-        unit = _codes(pd.Series([scoped.at[idx, unit_col]])).iloc[0] if unit_col else ''
-        meins = _codes(pd.Series([scoped.at[idx, meins_col]])).iloc[0] if meins_col else ''
-        description = str(scoped.at[idx, desc_col]) if desc_col else ''
-        weight = float(net.loc[idx])
-        if not unit:
-            ok_flags.append(False)
-            continue
-        candidates = [row for row in rows if str(row.get('material_group_code') or '').strip() == group]
-        specific = [
-            row for row in candidates
-            if str(row.get('material_description') or '').strip()
-            and _conf_description_like(description, row.get('material_description'))
-            and _weight_row_matches_units(row, meins, unit)
-        ]
-        generic = [
-            row for row in candidates
-            if not str(row.get('material_description') or '').strip()
-            and _weight_row_matches_units(row, meins, unit)
-        ]
-        chosen = specific or generic
-        if not chosen:
-            ok_flags.append(False)
-            continue
-        row = chosen[0]
+    group = matkl.loc[scoped.index]
+    unit = _codes(scoped[unit_col]) if unit_col else pd.Series('', index=scoped.index)
+    meins = _codes(scoped[meins_col]) if meins_col else pd.Series('', index=scoped.index)
+    description = scoped[desc_col].astype(str) if desc_col else pd.Series('', index=scoped.index)
+    weight = net.loc[scoped.index]
+    matched = pd.Series(False, index=scoped.index)
+    ok = pd.Series(False, index=scoped.index)
+    specific_rows = [row for row in rows if str(row.get('material_description') or '').strip()]
+    generic_rows = [row for row in rows if not str(row.get('material_description') or '').strip()]
+    for row in specific_rows + generic_rows:
+        row_group = str(row.get('material_group_code') or '').strip()
+        pattern = str(row.get('material_description') or '').strip()
+        row_meins = str(row.get('base_unit_of_measure_code') or '').strip().upper()
+        row_unit = str(row.get('weight_unit') or '').strip().upper()
+        hit = ~matched & unit.ne('') & group.eq(row_group)
+        if pattern:
+            like = description.str.strip().str.upper()
+            if pattern.endswith('%'):
+                hit &= like.str.startswith(pattern[:-1].upper())
+            else:
+                hit &= like.eq(pattern.upper()) | like.str.startswith(pattern.upper())
+        if row_meins:
+            hit &= meins.eq('') | meins.eq(row_meins)
+        if row_unit:
+            hit &= unit.eq('') | unit.eq(row_unit)
         low = pd.to_numeric(row.get('min_weight'), errors='coerce')
         high = pd.to_numeric(row.get('max_weight'), errors='coerce')
-        ok_flags.append(pd.notna(low) and pd.notna(high) and low <= weight <= high)
-    return _finish_mara(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+        in_range = pd.notna(low) and pd.notna(high) and weight.ge(low) & weight.le(high)
+        ok |= hit & in_range
+        matched |= hit
+    return _finish_mara(scoped, ok, rc, stats)
 
 
 def _evaluate_net_vs_spr(work, stats, rc, loader, mtart, matnr, value_col) -> dict:
@@ -1306,7 +1335,7 @@ def _is_material_ausp_table_name(name: str) -> bool:
 
 
 # Срез по MATNR из MARC. AUSP в список не входит: классификация не режется списком заводов.
-MATERIAL_MARC_MATNR_TABLES = frozenset({'MARA', 'MAKT', 'MARC', 'MVKE'})
+MATERIAL_MARC_MATNR_TABLES = frozenset({'MARA', 'MAKT', 'MARC', 'MVKE', 'MARM'})
 
 
 def material_table_uses_marc_matnr_scope(table_name: str) -> bool:
@@ -1472,41 +1501,47 @@ def _evaluate_bpp_mvgr_match(bpp_rows: pd.DataFrame, loader, stats: dict, rc: st
     work = mvke.copy()
     work['_DQ_MATNR'] = _matnr(work[mvke_matnr])
     work['LOOKUP_MATERIAL_TYPE'] = work['_DQ_MATNR'].map(simple_type).fillna('')
-    work['ATWRT'] = work['_DQ_MATNR'].map(lambda key: codes.get(key, ''))
-    keep = []
-    ok_flags = []
-    for idx in work.index:
-        material_type = str(work.at[idx, 'LOOKUP_MATERIAL_TYPE'] or '')
-        code = str(work.at[idx, 'ATWRT'] or '')
-        if not material_type.startswith('ZFG') or not code:
-            continue
-        if mtpos_lookup.get(work.at[idx, '_DQ_MATNR'], '') in BPP_MVGR_SKIP_MTPOS:
-            continue
-        bp_key = _bpp_side(code, 'left')
-        pack_key = _bpp_side(code, 'right')
-        expected = (
-            brand_by_bp.get(bp_key, ''),
-            flavour_by_bp.get(bp_key, ''),
-            pack_type_by_code.get(pack_key, ''),
-            pack_size_by_code.get(pack_key, ''),
-            sales_unit_by_code.get(pack_key, ''),
-        )
-        actual = tuple(
-            _codes(pd.Series([work.at[idx, col]])).iloc[0]
-            for col in (brand_col, flavour_col, pack_col, size_col, unit_col)
-        )
-        if any(not part for part in expected) or any(not part for part in actual):
-            continue
-        keep.append(idx)
-        ok_flags.append(expected == actual)
-    scoped = work.loc[keep].copy()
+    work['ATWRT'] = work['_DQ_MATNR'].map(codes).fillna('')
+    mtpos = work['_DQ_MATNR'].map(mtpos_lookup).fillna('')
+    code = work['ATWRT'].astype(str).str.strip().str.upper()
+    scope = (
+        work['LOOKUP_MATERIAL_TYPE'].astype(str).str.startswith('ZFG')
+        & code.ne('')
+        & ~mtpos.isin(BPP_MVGR_SKIP_MTPOS)
+        & code.str.len().ge(4)
+    )
+    work = work.loc[scope].copy()
+    code = work['ATWRT'].astype(str).str.strip().str.upper()
+    bp_key = code.str[:4]
+    pack_key = code.str[-4:]
+    expected = {
+        'brand': bp_key.map(brand_by_bp).fillna(''),
+        'flavour': bp_key.map(flavour_by_bp).fillna(''),
+        'pack': pack_key.map(pack_type_by_code).fillna(''),
+        'size': pack_key.map(pack_size_by_code).fillna(''),
+        'unit': pack_key.map(sales_unit_by_code).fillna(''),
+    }
+    actual = {
+        'brand': _codes(work[brand_col]),
+        'flavour': _codes(work[flavour_col]),
+        'pack': _codes(work[pack_col]),
+        'size': _codes(work[size_col]),
+        'unit': _codes(work[unit_col]),
+    }
+    filled = pd.Series(True, index=work.index)
+    ok = pd.Series(True, index=work.index)
+    for name in expected:
+        filled &= expected[name].ne('') & actual[name].ne('')
+        ok &= expected[name].eq(actual[name])
+    scoped = work.loc[filled].copy()
+    ok = ok.loc[scoped.index]
     if scoped.empty:
         return _no_rows_after_filters(
             f'{rc}: нет строк ZFG* с заполненным BPP и MVGR1-5 вне MTPOS ZCVP/ZSNK',
             stats,
         )
     stats['evaluated'] = len(scoped)
-    return _result(scoped, pd.Series(ok_flags, index=scoped.index), rc, stats)
+    return _result(scoped, ok, rc, stats)
 
 
 def evaluate_ausp_bpp_rule(
@@ -1840,11 +1875,9 @@ def _mara_code_lookup(mara: pd.DataFrame, column_names: Sequence[str]) -> dict:
         return {}
     keys = _matnr(mara[matnr_col])
     values = _codes(mara[value_col])
-    out = {}
-    for key, value in zip(keys, values):
-        if key and key != '0' and value and key not in out:
-            out[key] = value
-    return out
+    valid = keys.ne('') & keys.ne('0') & values.ne('')
+    frame = pd.DataFrame({'key': keys.loc[valid], 'value': values.loc[valid]})
+    return frame.drop_duplicates('key', keep='first').set_index('key')['value'].to_dict()
 
 
 def _description_lookup(makt: pd.DataFrame) -> dict:

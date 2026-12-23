@@ -186,11 +186,9 @@ def _mara_text_lookup(mara: pd.DataFrame, column_names: Sequence[str]) -> dict:
         return {}
     keys = _matnr(mara[matnr_col])
     values = mara[value_col]
-    out = {}
-    for key, value in zip(keys, values):
-        if key and key != '0' and _filled(pd.Series([value])).iloc[0] and key not in out:
-            out[key] = value
-    return out
+    valid = keys.ne('') & keys.ne('0') & _filled(values)
+    frame = pd.DataFrame({'key': keys.loc[valid], 'value': values.loc[valid]})
+    return frame.drop_duplicates('key', keep='first').set_index('key')['value'].to_dict()
 
 
 def _characteristic_lookup(loader, atnam: str, left4: bool = False, material_class_only: bool = False) -> dict:
@@ -701,39 +699,31 @@ def _ban_compare(mvke, value_col, loader, rule_code, value_names, finished: bool
     # SKU сверяется с MVKE материала BAN (WRKST) на той же паре VKORG+VTWEG.
     # 290.4 без ограничения 0001/01 и без фильтра Finished Goods. Остальные BAN-правила — только 0001/01 и готовая продукция.
     sales_key = vkorg + '|' + vtweg
-    ref = {}
-    hier_by_key = {}
-    for matnr, sale, val, prodh in zip(work['_DQ_MATNR'], sales_key, value, text):
-        if not matnr or not val:
-            continue
-        ref.setdefault((matnr, sale), set()).add(val)
-        hier_by_key.setdefault((matnr, sale), set()).add(prodh)
-    ban_key = list(zip(work['LOOKUP_BAN'], sales_key))
-    scope = value.ne('') & work['LOOKUP_BAN'].astype(str).ne('')
+    filled_ref = work.loc[work['_DQ_MATNR'].astype(str).ne('') & value.ne(''), ['_DQ_MATNR']].copy()
+    filled_ref['_SALE'] = sales_key.loc[filled_ref.index]
+    filled_ref['_VAL'] = value.loc[filled_ref.index]
+    filled_ref['_PRODH'] = text.loc[filled_ref.index]
+    value_n = filled_ref.groupby(['_DQ_MATNR', '_SALE'], sort=False)['_VAL'].nunique()
+    value_one = filled_ref.drop_duplicates(['_DQ_MATNR', '_SALE'], keep='first').set_index(['_DQ_MATNR', '_SALE'])['_VAL']
+    hier_excl = filled_ref.assign(_EXCL=_hierarchy_excluded(filled_ref['_PRODH'])).groupby(['_DQ_MATNR', '_SALE'], sort=False)['_EXCL'].any()
+    ban = work['LOOKUP_BAN'].astype(str)
+    ban_n = pd.Series(list(zip(ban, sales_key)), index=work.index).map(value_n)
+    ban_val = pd.Series(list(zip(ban, sales_key)), index=work.index).map(value_one)
+    ban_hier_excl = pd.Series(list(zip(ban, sales_key)), index=work.index).map(hier_excl).eq(True)
+    scope = value.ne('') & ban.ne('')
     if finished:
         scope = scope & material_type.isin(MVGR3_FINISHED_TYPES)
     if restrict_sales:
         scope = scope & _technical_sales(vkorg, vtweg)
     if exclude_hierarchy:
-        scope = scope & ~_hierarchy_excluded(text)
-    ok_flags = []
-    keep_index = []
-    for idx, enabled, key, own_value, own_prodh in zip(work.index, scope, ban_key, value, text):
-        if not enabled:
-            continue
-        ban_values = ref.get(key)
-        if not ban_values:
-            continue
-        ban_hierarchy = list(hier_by_key.get(key, set()))
-        if exclude_hierarchy and bool(_hierarchy_excluded(pd.Series(ban_hierarchy)).any()):
-            continue
-        keep_index.append(idx)
-        ok_flags.append(len(ban_values) == 1 and own_value in ban_values)
-    scoped = work.loc[keep_index].copy()
+        scope = scope & ~_hierarchy_excluded(text) & ~ban_hier_excl
+    keep = scope & ban_n.notna()
+    scoped = work.loc[keep].copy()
     stats['evaluated'] = len(scoped)
     if scoped.empty:
         return _finish_empty(stats, f'{rule_code}: нет строк с BAN на той же сбытовой организации и канале')
-    return _result(scoped, pd.Series(ok_flags, index=scoped.index), rule_code, stats)
+    ok = ban_n.loc[scoped.index].eq(1) & value.loc[scoped.index].eq(ban_val.loc[scoped.index])
+    return _result(scoped, ok, rule_code, stats)
 
 
 def evaluate_rpconf_262_6(mvke, value_col, loader):

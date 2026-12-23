@@ -4425,13 +4425,11 @@ class FastDataQualityChecker:
                 out.append(t)
             else:
                 out.append(t)
-        if needs_ausp and 'AUSP' not in out:
+        if needs_ausp and 'AUSP' not in out and self.load_profile != 'material':
             out.append('AUSP')
         if needs_ausp_equipment and self.AUSP_EQUIPMENT_TABLE not in [str(x).strip().upper() for x in out]:
             out.append(self.AUSP_EQUIPMENT_TABLE)
         if self.load_profile == 'material' and (needs_ausp or needs_ausp_equipment or needs_bpp_dump):
-            if (needs_ausp or needs_ausp_equipment) and self.AUSP_EQUIPMENT_TABLE not in [str(x).strip().upper() for x in out]:
-                out.append(self.AUSP_EQUIPMENT_TABLE)
             if 'CABN' not in [str(x).strip().upper() for x in out]:
                 out.append('CABN')
             for extra in ('CAWN_M', 'CAWNT_M', 'ZMDM_BPP_CODET', 'ZMDM_BPP_CODE', 'CAWN', 'CAWNT', 'ZMDM_BP_CODE', 'ZMDM_PACK_CODE', 'MARM'):
@@ -4535,6 +4533,9 @@ class FastDataQualityChecker:
                 for extra in rule_extras.get(str(rule.get('rule_code') or '').strip(), ()):
                     key = str(extra).strip().upper()
                     if key not in present:
+                        if self.load_profile == 'material' and key in {'AUSP', self.AUSP_EQUIPMENT_TABLE}:
+                            present.add(key)
+                            continue
                         out.append(extra)
                         present.add(key)
         kna1_dependent = {'BUT0BK', 'BUT051', 'KNB1', 'KNVV', 'KNVP', 'KNVH', 'ADR2', 'ADR6', 'ADRC', 'BUT050', 'LOTGC_ADR', '/LOT/GC_ADR', 'LOT_GC_ADR'}
