@@ -34,6 +34,7 @@ try:
     from utils.column_matcher import ColumnMatcher
     from utils.file_manager import ErrorFileManager
     from core.memory_manager import MemoryManager
+    from utils.run_progress import RunProgress
     from validators.completeness import CompletenessValidator
     from validators.conformity import ConformityValidator
     from validators.cross_column import CrossColumnEqualityValidator
@@ -240,6 +241,9 @@ class FastDataQualityChecker:
         self.suspicious_rules = []
         self.processed_rules = 0
         self.skipped_rules = 0
+        self.run_progress = None
+        self._progress_lock = threading.Lock()
+        self._progress_done_keys = set()
         self.logger = logging.getLogger('FastDQChecker')
         self.MAX_ERRORS_TO_SAVE = 100000
         self.EXCEL_MAX_ROWS = 1048576
@@ -614,6 +618,106 @@ class FastDataQualityChecker:
         if iteration == total:
             sys.stdout.write('\n')
 
+    def _progress_title(self):
+        if str(getattr(self, 'load_profile', '') or '').strip().lower() == 'material':
+            return 'Material'
+        return 'Customer'
+
+    def _start_run_progress(self):
+        self.run_progress = RunProgress(self._progress_title())
+        self._progress_done_keys = set()
+        self.memory_manager.progress_hook = self._on_load_progress
+        self.run_progress.start('старт')
+
+    def _on_load_progress(self, loaded, total, table_name):
+        progress = getattr(self, 'run_progress', None)
+        if progress is None:
+            return
+        progress.update(loaded, total, str(table_name or ''))
+
+    def _progress_set_phase(self, phase, total=1, detail=''):
+        progress = getattr(self, 'run_progress', None)
+        if progress is None:
+            return
+        progress.set_phase(phase, total=total, detail=detail)
+
+    def _progress_complete_phase(self, detail=''):
+        progress = getattr(self, 'run_progress', None)
+        if progress is None:
+            return
+        progress.complete_phase(detail)
+
+    def _progress_rule_started(self, table_name, rule_code):
+        progress = getattr(self, 'run_progress', None)
+        if progress is None:
+            return
+        progress.note(f'сейчас {table_name} {rule_code}')
+
+    def _progress_rule_finished(self, table_name, rule_code, rule_index=None):
+        progress = getattr(self, 'run_progress', None)
+        if progress is None:
+            return
+        key = f'{table_name}|{rule_index}|{rule_code}'
+        with self._progress_lock:
+            if key in self._progress_done_keys:
+                return
+            self._progress_done_keys.add(key)
+            progress.advance(1, f'{table_name} {rule_code}')
+
+    def _progress_finish_table_rules(self, table_name, table_rules):
+        for idx, rule in enumerate(table_rules or [], 1):
+            code = ''
+            if isinstance(rule, dict):
+                code = rule.get('rule_code', '')
+            self._progress_rule_finished(table_name, code, idx)
+
+    def _count_rules_for_progress(self, rules_config, specific_table=None, table_list=None, only_rule_codes=None):
+        def _filter_rules(rules, codes):
+            if not codes:
+                return list(rules or [])
+            return [r for r in (rules or []) if r.get('rule_code') in codes]
+
+        total = 0
+        if specific_table:
+            if specific_table in rules_config:
+                return len(_filter_rules(rules_config[specific_table], only_rule_codes))
+            if specific_table == 'AUSP':
+                for name in self.AUSP_TABLE_GROUP:
+                    if name in rules_config:
+                        total += len(_filter_rules(rules_config[name], only_rule_codes))
+                return total
+            if specific_table == 'DFKKBPTAXNUM':
+                for alias in self.DFKKBPTAXNUM_ALIASES:
+                    if alias in rules_config:
+                        total += len(_filter_rules(rules_config[alias], only_rule_codes))
+                return total
+            return 0
+        if table_list:
+            folded = {str(k).strip().casefold(): k for k in rules_config}
+            for name in table_list:
+                key = name if name in rules_config else folded.get(str(name).strip().casefold())
+                if name == 'AUSP' or key == 'AUSP':
+                    direct = _filter_rules(rules_config.get('AUSP', []), only_rule_codes)
+                    if direct:
+                        total += len(direct)
+                    else:
+                        for alias in self.AUSP_TABLE_GROUP:
+                            if alias in rules_config:
+                                total += len(_filter_rules(rules_config[alias], only_rule_codes))
+                elif key:
+                    total += len(_filter_rules(rules_config[key], only_rule_codes))
+            return total
+        for _table_name, table_rules in rules_config.items():
+            total += len(_filter_rules(table_rules, only_rule_codes))
+        return total
+
+    def _finish_run_progress(self):
+        progress = getattr(self, 'run_progress', None)
+        if progress is None:
+            return
+        progress.finish('отчёт готов')
+        self.memory_manager.progress_hook = None
+
     def _print_rule_stats(self, rule_code, total_rows, error_count, exec_time, is_suspicious=False, mass_error=False, not_evaluated=False):
         total_records = total_rows - error_count + error_count
         if total_records > 0:
@@ -845,6 +949,7 @@ class FastDataQualityChecker:
         print(f'Сборка checker: {self.CHECKER_BUILD_ID}')
         print(f'=' * 100)
         self.start_time = time.time()
+        self._start_run_progress()
         self._rule_time_column_cache = {}
         self._but020_mapped_df = None
         self._but020_partner_lookup_cache = {}
@@ -859,7 +964,15 @@ class FastDataQualityChecker:
         if not rules_config:
             self.logger.error('[ERROR] Не удалось загрузить конфигурацию правил')
             self._save_totals_by_table()
+            self._finish_run_progress()
             return pd.DataFrame()
+        planned_rules = self._count_rules_for_progress(
+            rules_config,
+            specific_table=specific_table,
+            table_list=table_list,
+            only_rule_codes=only_rule_codes,
+        )
+        self._progress_set_phase('load', total=1, detail='таблицы из базы')
         timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         self.results = []
         self.rule_errors = {}
@@ -917,6 +1030,8 @@ class FastDataQualityChecker:
             available_tables = list(self.memory_manager.data_cache.keys())
         load_time = time.time() - load_start
         print(f'   [INFO] Загрузка завершена за {load_time:.2f} сек')
+        self._progress_complete_phase('загрузка завершена')
+        self._progress_set_phase('check', total=max(1, planned_rules), detail='правила')
         print(f'   [INFO] Доступно таблиц в памяти: {len(available_tables)}')
         if available_tables:
             table_sizes = []
@@ -945,6 +1060,7 @@ class FastDataQualityChecker:
                 if not table_rules:
                     print(f"\n[WARN] Для таблицы '{specific_table}' нет правил с кодами {only_rule_codes}. Завершение.")
                     self._save_totals_by_table()
+                    self._finish_run_progress()
                     return pd.DataFrame()
                 self._process_table_rules(specific_table, table_rules, available_tables, timestamp)
             elif specific_table == 'AUSP':
@@ -963,6 +1079,7 @@ class FastDataQualityChecker:
                 print(f"\n[ERROR] В конфигурации нет правил для таблицы '{specific_table}'")
                 print(f'   Доступные таблицы: {list(rules_config.keys())}')
                 self._save_totals_by_table()
+                self._finish_run_progress()
                 return pd.DataFrame()
         elif table_list:
             folded_rules = {str(k).strip().casefold(): k for k in rules_config}
@@ -1006,8 +1123,12 @@ class FastDataQualityChecker:
             self._run_tables_loop(tables_to_process, available_tables, timestamp, total_tables)
         overall_time = time.time() - self.start_time
         file_timestamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+        self._progress_complete_phase('проверка завершена')
         self._print_final_statistics()
+        save_total = max(1, len(self.rule_errors or {}))
+        self._progress_set_phase('save', total=save_total, detail='файлы ошибок')
         self._save_rule_errors(file_timestamp)
+        self._progress_complete_phase('ошибки сохранены')
         self._sync_results_error_files()
         try:
             self._save_totals_by_table(file_timestamp)
@@ -1017,7 +1138,9 @@ class FastDataQualityChecker:
         report_name = self.report_prefix
         if specific_table:
             report_name = f'{self.report_prefix}_{self._safe_filename_token(specific_table)}'
+        self._progress_set_phase('report', total=4, detail='сводка Excel')
         self._create_correct_report(report_name, file_timestamp)
+        self._finish_run_progress()
         print(f'\n' + '=' * 100)
         print(f'\x1b[1mПРОВЕРКА ЗАВЕРШЕНА\x1b[0m')
         print(f'   Общее время: {overall_time:.2f} сек')
@@ -1045,6 +1168,7 @@ class FastDataQualityChecker:
                 else:
                     print(f'   \x1b[91m[ERROR]\x1b[0m Ошибка при обработке таблицы {table_name}: {str(e)}')
                 traceback.print_exc()
+                self._progress_finish_table_rules(table_name, table_rules)
 
         eq_tables = []
         other_tables = []
@@ -1131,6 +1255,7 @@ class FastDataQualityChecker:
                 for rule in table_rules:
                     self.skipped_rules += 1
                     self._log_skipped_rule(rule, table_name, skip_msg, timestamp)
+            self._progress_finish_table_rules(table_name, table_rules)
             return
         df_raw = self.memory_manager.get_table(table_name)
         if (df_raw is None or df_raw.empty) and str(table_name or '').strip().upper() == self.AUSP_EQUIPMENT_TABLE:
@@ -1156,6 +1281,7 @@ class FastDataQualityChecker:
                 for rule in table_rules:
                     self.skipped_rules += 1
                     self._log_skipped_rule(rule, table_name, skip_reason, timestamp)
+            self._progress_finish_table_rules(table_name, table_rules)
             return
         df = self._get_table_for_rules(table_name)
         if df is None or df.empty:
@@ -1163,6 +1289,7 @@ class FastDataQualityChecker:
             for rule in table_rules:
                 self.skipped_rules += 1
                 self._log_skipped_rule(rule, table_name, 'Таблица пуста после маппинга колонок', timestamp)
+            self._progress_finish_table_rules(table_name, table_rules)
             return
         if (table_name or '').strip().upper() == 'ADRC':
             name1_col = None
@@ -1192,6 +1319,7 @@ class FastDataQualityChecker:
                         for rule in table_rules:
                             self.skipped_rules += 1
                             self._log_skipped_rule(rule, table_name, 'Нет строк после исключения NAME1=RESERVED', timestamp)
+                    self._progress_finish_table_rules(table_name, table_rules)
                     return
             else:
                 print(f'   [WARN] В ADRC не найдена колонка NAME1, фильтр RESERVED не применён (колонки: {list(df.columns)[:15]})')
@@ -1212,6 +1340,7 @@ class FastDataQualityChecker:
                 for rule in table_rules:
                     self.skipped_rules += 1
                     self._log_skipped_rule(rule, table_name, 'Таблица пуста после фильтрации', timestamp)
+            self._progress_finish_table_rules(table_name, table_rules)
             return
         display_row_count = len(df)
         if table_name in self.TABLE_UNIQUE_PARTNER:
@@ -1271,6 +1400,7 @@ class FastDataQualityChecker:
             success_count, error_count, suspicious_count = self._process_with_standard_method(table_name, df, table_rules, timestamp, ausp_split=ausp_split)
         elapsed_time = time.time() - self.table_start_time
         self._print_table_summary(table_name, elapsed_time, success_count, error_count, suspicious_count)
+        self._progress_finish_table_rules(table_name, table_rules)
         return (success_count, error_count, suspicious_count)
 
     def _process_with_table_handler(self, table_name, df, table_rules, timestamp):
@@ -1293,6 +1423,7 @@ class FastDataQualityChecker:
                             f'{rule.get("rule_code")}: нет строк с SWERK LIKE 36%/38%/39%',
                             timestamp,
                         )
+                    self._progress_finish_table_rules(table_name, table_rules)
                     return (0, 0, 0)
             handler = handler_class(table_name, df, self.memory_manager, self)
             handler_base_df = handler.df.copy() if getattr(handler, 'df', None) is not None else df
@@ -1308,6 +1439,7 @@ class FastDataQualityChecker:
                 self._thread_rule_state.current_rule = rule_code_now
                 sys.stdout.write(f'\r    [{i:3d}/{total_rules:3d}] {rule_code_now:20} | ')
                 sys.stdout.flush()
+                self._progress_rule_started(table_name, rule_code_now)
                 rule_start_time = time.time()
                 handler.df = handler_base_df
                 result = handler.validate_rule(rule)
@@ -1375,6 +1507,7 @@ class FastDataQualityChecker:
                             else:
                                 print(f'      [WARN] {rule_code_now} ({table_name}): найдено {error_count_result:,} ошибок, но error_df пустой — детальный файл не будет создан')
                                 self.rule_errors[key] = {'rule_code': rule_code_now, 'table_name': table_name, 'error_df': pd.DataFrame(), 'error_count': error_count_result, 'is_suspicious': is_suspicious, 'total_rows': total_rows}
+                    self._progress_rule_finished(table_name, rule_code_now, i)
                 elif self._parallel_lock:
                     with self._parallel_lock:
                         self.skipped_rules += 1
@@ -1382,6 +1515,7 @@ class FastDataQualityChecker:
                 else:
                     self.skipped_rules += 1
                     self._log_skipped_rule(rule, table_name, 'Обработчик вернул неверный формат', timestamp)
+                self._progress_rule_finished(table_name, rule_code_now, i)
         except Exception as e:
             print(f'\n   \x1b[91m[ERROR]\x1b[0m Ошибка в обработчике {table_name}: {str(e)}')
             traceback.print_exc()
@@ -1394,6 +1528,7 @@ class FastDataQualityChecker:
                 for rule in table_rules:
                     self.skipped_rules += 1
                     self._log_skipped_rule(rule, table_name, f'Ошибка обработчика: {str(e)}', timestamp)
+            self._progress_finish_table_rules(table_name, table_rules)
         return (success_count, error_count, suspicious_count)
 
     def _marc_material_numbers(self):
@@ -1442,6 +1577,7 @@ class FastDataQualityChecker:
                 for rule in table_rules or []:
                     self.skipped_rules += 1
                     self._log_skipped_rule(rule, table_name, f'{rule.get("rule_code")}: {reason}', timestamp)
+                self._progress_finish_table_rules(table_name, table_rules)
                 return (0, 0, 0)
             print(
                 f'   [FILTER] {table_name}: Plnt/WERKS LIKE 36*/38*/39* [{plant_col}] '
@@ -1459,6 +1595,7 @@ class FastDataQualityChecker:
                     for rule in table_rules or []:
                         self.skipped_rules += 1
                         self._log_skipped_rule(rule, table_name, f'{rule.get("rule_code")}: {reason}', timestamp)
+                    self._progress_finish_table_rules(table_name, table_rules)
                     return (0, 0, 0)
                 print(
                     f'   [FILTER] {table_name}: MATNR in MARC.MATNR [{matnr_col}] '
@@ -1476,6 +1613,7 @@ class FastDataQualityChecker:
                         f'{rule.get("rule_code")}: нет строк с SWERK LIKE 36%/38%/39%',
                         timestamp,
                     )
+                self._progress_finish_table_rules(table_name, table_rules)
                 return (0, 0, 0)
         for i, rule in enumerate(table_rules, 1):
             if self._parallel_lock:
@@ -1488,6 +1626,7 @@ class FastDataQualityChecker:
             self._thread_rule_state.current_rule = rule_code_now
             sys.stdout.write(f'\r    [{i:3d}/{total_rules:3d}] {rule_code_now:20} | ')
             sys.stdout.flush()
+            self._progress_rule_started(table_name, rule_code_now)
             rule_start_time = time.time()
             rule_df = df.copy() if str(table_name or '').strip().upper() == 'KNVV' else df
             error_count_result, total_rows = self._process_single_rule(rule, table_name, rule_df, timestamp, ausp_split=ausp_split)
@@ -1513,6 +1652,7 @@ class FastDataQualityChecker:
                 rule_code_now, total_rows, error_count_result, execution_time,
                 is_suspicious, mass_error, not_evaluated=not_evaluated and not empty_scope_success,
             )
+            self._progress_rule_finished(table_name, rule_code_now, i)
         return (success_count, error_count, suspicious_count)
 
     def _process_single_rule_without_save(self, rule, table_name, df, timestamp):
@@ -9071,6 +9211,9 @@ class FastDataQualityChecker:
     def _save_rule_errors(self, timestamp=None):
         if not self.rule_errors:
             print(f'\n[INFO] Нет ошибок для сохранения')
+            progress = getattr(self, 'run_progress', None)
+            if progress is not None:
+                progress.update(1, 1, 'ошибок нет')
             return
         print(f'\n[INFO] Сохранение ошибок по правилам...')
         print(f'   Всего правил с ошибками в памяти: {len(self.rule_errors)}')
@@ -9150,6 +9293,8 @@ class FastDataQualityChecker:
             ed['error_count'] = ed['total_error_count']
             ed['is_truncated'] = len(out) < int(ed['total_error_count'])
         saved_count = 0
+        save_done = 0
+        save_total = max(1, len(self.rule_errors))
         for key, error_data in self.rule_errors.items():
             try:
                 rule_code = error_data['rule_code']
@@ -9458,6 +9603,11 @@ class FastDataQualityChecker:
             except Exception as e:
                 print(f'   [ERROR] Ошибка сохранения {key}: {e}')
                 traceback.print_exc()
+            finally:
+                save_done += 1
+                progress = getattr(self, 'run_progress', None)
+                if progress is not None:
+                    progress.update(save_done, save_total, str(error_data.get('rule_code') or key))
         print(f'   Сохранено файлов: {saved_count}')
 
     def _aggregate_result_score_by_category(self, results):
@@ -10141,6 +10291,9 @@ class FastDataQualityChecker:
         try:
             if not self.results:
                 print(f'\n[INFO] Нет данных для отчета')
+                progress = getattr(self, 'run_progress', None)
+                if progress is not None:
+                    progress.update(4, 4, 'нет данных')
                 return
             if timestamp is None:
                 timestamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
@@ -10266,13 +10419,20 @@ class FastDataQualityChecker:
             title_span = len(headers)
             for title_row in (1, 2, 3, 5):
                 ws.merge_cells(start_row=title_row, start_column=1, end_row=title_row, end_column=title_span)
+            progress = getattr(self, 'run_progress', None)
+            if progress is not None:
+                progress.update(1, 4, 'сводка')
             try:
                 self._create_report_sheet(wb, summary_sheet_title=ws.title, summary_last_row=row_num - 1, ordered_results=ordered_results)
             except Exception as report_err:
                 print(f'\n[WARN] Лист Report: {report_err}')
                 traceback.print_exc()
+            if progress is not None:
+                progress.update(2, 4, 'лист Report')
             self._apply_sheet_zoom(wb)
             wb.save(excel_path)
+            if progress is not None:
+                progress.update(3, 4, 'запись Excel')
             self.last_report_path = excel_path
             stable_path = os.path.join(self.output_dir, f'{self._safe_filename_token(report_name)}.xlsx')
             try:
@@ -10280,6 +10440,8 @@ class FastDataQualityChecker:
                 self.last_stable_report_path = stable_path
             except Exception as copy_err:
                 print(f'\n[WARN] Не удалось обновить копию отчёта {stable_path}: {copy_err}')
+            if progress is not None:
+                progress.update(4, 4, 'копия отчёта')
             print(f'\n[INFO] Цветной отчет сохранен: {excel_path}')
             if getattr(self, 'last_stable_report_path', None):
                 print(f'[INFO] Актуальная копия отчёта: {self.last_stable_report_path}')

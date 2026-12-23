@@ -426,7 +426,8 @@ def interactive_mode(checker, FastDataQualityChecker=None, checker_kwargs=None):
             if confirm == 'Y':
                 prompt_reference_datetime(checker)
                 if getattr(checker, '_run_all_reports', False) and FastDataQualityChecker is not None:
-                    for pid in ('customer', 'material'):
+                    for idx, pid in enumerate(('customer', 'material'), 1):
+                        print(f'\n[ПРОГРЕСС] Отчёт {idx}/2: {pid}')
                         profile = resolve_profile(_PROJECT_ROOT, pid)
                         c = build_checker(FastDataQualityChecker, profile, **{
                             **checker_kwargs,
@@ -605,7 +606,9 @@ def main():
     def _run_full_for_profiles():
         profiles = ('customer', 'material') if run_all_reports else (report_id,)
         last = checker
-        for pid in profiles:
+        for idx, pid in enumerate(profiles, 1):
+            if len(profiles) > 1:
+                print(f'\n[ПРОГРЕСС] Отчёт {idx}/{len(profiles)}: {pid}')
             c = _make_profile_checker(pid)
             c.reference_datetime = getattr(checker, 'reference_datetime', None)
             last, _ = run_full_check(c)

@@ -27,6 +27,16 @@ TERMINAL_SYMBOLS_LOCAL = {'SUCCESS': '[OK]', 'ERROR': '[ERROR]', 'WARNING': '[WA
 def _term(symbol_name: str) -> str:
     return TERMINAL_SYMBOLS_LOCAL.get(symbol_name, '')
 
+
+def _notify_load_progress(manager, loaded, total, table_name):
+    hook = getattr(manager, 'progress_hook', None)
+    if hook is None:
+        return
+    try:
+        hook(loaded, total, table_name)
+    except Exception:
+        pass
+
 class MemoryManager:
     """Держит таблицы в RAM и дочитывает из SQLite или parquet то, чего в кэше нет."""
     # Клиентские срезы AUSP по ATINN. Материал и cooler — отдельные таблицы, сюда не смешиваются.
@@ -76,6 +86,7 @@ class MemoryManager:
         # Parquet — кэш чтения SQLite. Пересборка только при rebuild_parquet_cache.
         self.use_parquet_cache = bool(use_parquet_cache)
         self.rebuild_parquet_cache = bool(rebuild_parquet_cache)
+        self.progress_hook = None
         self._parquet_engine = self._detect_parquet_engine()
         if self.use_parquet_cache and not self._parquet_engine:
             print(f'   {_term("WARNING")} Parquet-кэш выключен: установите pyarrow (pip install pyarrow)')
@@ -1047,12 +1058,15 @@ class MemoryManager:
                         print(f'   [{loaded_count}/{len(to_load)}] {sym} {table_name}: {n:,} строк, {mem:.1f} MB')
                     else:
                         print(f'   [{loaded_count}/{len(to_load)}] {_term("ERROR")} {table_name}: ошибка загрузки')
+                    _notify_load_progress(self, loaded_count, len(to_load), table_name)
                 except Exception as e:
                     loaded_count += 1
                     print(f'ошибка', flush=True)
                     print(f'   [{loaded_count}/{len(to_load)}] {_term("ERROR")} {table_name}: {e}')
+                    _notify_load_progress(self, loaded_count, len(to_load), table_name)
         print(f'   {_term("INFO")} Постобработка (DFKKBPTAXNUM, AUSP, алиасы таблиц, дедупликация партнёров)...')
         self._finalize_load_postprocess()
+        _notify_load_progress(self, len(to_load), len(to_load), 'постобработка')
         total_rows = sum((len(df) for df in self.data_cache.values()))
         total_memory = self.get_memory_usage()
         print(f'{_term("CHECKMARK")} ЗАГРУЗКА ЗАВЕРШЕНА!')
@@ -1084,12 +1098,15 @@ class MemoryManager:
                             print(f'   [{loaded_count}/{len(all_tables)}] {_term("SUCCESS")} {table_name}: {row_count:,} строк, {memory_usage:.1f} MB')
                         else:
                             print(f'   [{loaded_count}/{len(all_tables)}] {_term("WARNING")} {table_name}: таблица пустая')
+                    _notify_load_progress(self, loaded_count, len(all_tables), table_name)
                 except Exception as e:
                     loaded_count += 1
                     print(f'ошибка', flush=True)
                     print(f'   [{loaded_count}/{len(all_tables)}] {_term("ERROR")} {table_name}: ошибка загрузки - {e}')
+                    _notify_load_progress(self, loaded_count, len(all_tables), table_name)
         print(f'   {_term("INFO")} Все таблицы загружены. Постобработка...')
         self._finalize_load_postprocess()
+        _notify_load_progress(self, len(all_tables), len(all_tables), 'постобработка')
         total_rows = sum((len(df) for df in self.data_cache.values()))
         total_memory = self.get_memory_usage()
         print(f'{_term("CHECKMARK")} ЗАГРУЗКА ЗАВЕРШЕНА!')
@@ -1359,21 +1376,32 @@ class MemoryManager:
             print(f'   {_term("WARNING")} Нет таблиц для загрузки')
             return
         print(f'   {_term("INFO")} Async загрузка: {len(to_load)} таблиц (thread pool + parquet/SQLite)')
-        tasks = [self._load_single_table_async(t) for t in to_load]
-        results = await asyncio.gather(*tasks, return_exceptions=True)
-        for i, res in enumerate(results):
-            if isinstance(res, Exception):
-                print(f'   {_term("ERROR")} {to_load[i]}: {res}')
+        loaded_count = 0
+        pending = [asyncio.create_task(self._load_single_table_async(t)) for t in to_load]
+        for task in asyncio.as_completed(pending):
+            try:
+                res = await task
+            except Exception as e:
+                loaded_count += 1
+                print(f'   {_term("ERROR")} загрузка: {e}')
+                _notify_load_progress(self, loaded_count, len(to_load), '')
                 continue
             tname, df = res
+            loaded_count += 1
             if df is not None:
                 self._store_loaded_table(tname, df)
                 row_count = len(df)
                 mem = df.memory_usage(deep=True).sum() / 1024 / 1024
                 if row_count > 0:
-                    print(f'   {_term("SUCCESS")} {tname}: {row_count:,} строк, {mem:.1f} MB')
+                    print(f'   [{loaded_count}/{len(to_load)}] {_term("SUCCESS")} {tname}: {row_count:,} строк, {mem:.1f} MB')
+                else:
+                    print(f'   [{loaded_count}/{len(to_load)}] {_term("WARNING")} {tname}: таблица пустая')
+            else:
+                print(f'   [{loaded_count}/{len(to_load)}] {_term("ERROR")} {tname}: ошибка загрузки')
+            _notify_load_progress(self, loaded_count, len(to_load), tname)
         print(f'   {_term("INFO")} Постобработка (DFKKBPTAXNUM, AUSP, алиасы таблиц, дедупликация партнёров)...')
         self._finalize_load_postprocess()
+        _notify_load_progress(self, len(to_load), len(to_load), 'постобработка')
         total_rows = sum((len(d) for d in self.data_cache.values()))
         total_mem = self.get_memory_usage()
         print(f'{_term("CHECKMARK")} Async загрузка завершена: {total_rows:,} строк, {total_mem:.1f} MB')
