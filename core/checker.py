@@ -3236,6 +3236,8 @@ class FastDataQualityChecker:
             return
         if 'DQ_TIMESTAMP' in error_df.columns:
             error_df = error_df.drop(columns=['DQ_TIMESTAMP'])
+        if self.load_profile == 'material':
+            error_df = self._attach_material_description_to_error_df(error_df)
         try:
             error_df = self._promote_lookup_columns_in_error_df(error_df)
         except Exception:
@@ -6430,6 +6432,29 @@ class FastDataQualityChecker:
             self._save_rule_error_with_limit(rule_code, table_name, error_df, error_count, is_suspicious, total_rows=total_rows)
         print(f'      [RESULT] {rule_code}: evaluated={total_rows:,}, invalid_spelling={error_count:,}')
         return (error_count, total_rows)
+
+    def _material_error_description_lookup(self) -> dict:
+        cached = getattr(self, '_material_error_makt_lookup', None)
+        if cached is not None:
+            return cached
+        mm = self.memory_manager
+        if mm is not None and hasattr(mm, 'ensure_table_loaded'):
+            mm.ensure_table_loaded('MAKT', reload_if_empty=True)
+        makt = self._get_table_for_rules('MAKT')
+        from utils.material_rule_evaluator import material_description_lookup
+        lookup = material_description_lookup(makt)
+        self._material_error_makt_lookup = lookup
+        if lookup:
+            print(f'      [CACHE] название материала для ошибок: {len(lookup):,} MATNR')
+        else:
+            print('      [WARN] MAKT: нет английского MAKTX — в ошибках материалов не будет названия')
+        return lookup
+
+    def _attach_material_description_to_error_df(self, error_df):
+        if error_df is None or getattr(error_df, 'empty', True):
+            return error_df
+        from utils.material_rule_evaluator import attach_material_description_to_errors
+        return attach_material_description_to_errors(error_df, self._material_error_description_lookup())
 
     def _get_makt_english_by_matnr(self) -> dict:
         cached = getattr(self, '_makt_en_by_matnr', None)

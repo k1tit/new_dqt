@@ -8,7 +8,9 @@ import pandas as pd
 
 from utils.material_rule_evaluator import (
     _matnr,
+    attach_material_description_to_errors,
     format_small_scope_comment,
+    material_description_lookup,
     evaluate_ausp_bpp_rule,
     evaluate_makt_rule,
     evaluate_mara_rule,
@@ -1415,6 +1417,27 @@ class SmallScopeCommentTests(unittest.TestCase):
         self.assertNotIn('вне сбытовой 0001', flavour)
         self.assertNotIn('сверки с 0001 нет', brand)
         self.assertEqual('', wide)
+
+    def test_error_rows_get_english_material_name_from_makt(self):
+        makt = pd.DataFrame({
+            'MATNR': ['00010', '10', '20'],
+            'SPRAS': ['R', 'E', 'E'],
+            'MAKTX': ['КОЛА', 'COLA EN', 'WATER EN'],
+        })
+        lookup = material_description_lookup(makt)
+        self.assertEqual('COLA EN', lookup['10'])
+        marc_errors = pd.DataFrame({'MATNR': ['00000000010', '20'], 'WERKS': ['3601', '3801']})
+        named = attach_material_description_to_errors(marc_errors, lookup)
+        self.assertEqual(['COLA EN', 'WATER EN'], list(named['LOOKUP_MATERIAL_DESCRIPTION']))
+        ausp_errors = pd.DataFrame({'OBJEK': ['10'], 'ATWRT': ['ABC']})
+        ausp_named = attach_material_description_to_errors(ausp_errors, lookup)
+        self.assertEqual(['COLA EN'], list(ausp_named['LOOKUP_MATERIAL_DESCRIPTION']))
+        already = pd.DataFrame({
+            'MATNR': ['10', '20'],
+            'LOOKUP_MATERIAL_DESCRIPTION': ['KEEP', ''],
+        })
+        filled = attach_material_description_to_errors(already, lookup)
+        self.assertEqual(['KEEP', 'WATER EN'], list(filled['LOOKUP_MATERIAL_DESCRIPTION']))
 
     def test_empty_scope_keeps_the_skip_reason(self):
         text = format_small_scope_comment(

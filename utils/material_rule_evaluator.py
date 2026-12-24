@@ -407,6 +407,42 @@ def _attach_material_description(mara: pd.DataFrame, makt: pd.DataFrame) -> tupl
     return out, 'LOOKUP_MATERIAL_DESCRIPTION'
 
 
+def material_description_lookup(makt: pd.DataFrame) -> dict:
+    if makt is None or getattr(makt, 'empty', True):
+        return {}
+    english, _ = _english_makt(makt)
+    matnr_col = find_col(english, ('MATNR', 'material_code', 'MATERIAL', 'MATERIAL_NUMBER'))
+    maktx_col = find_col(english, ('MAKTX', 'material_description'))
+    if not matnr_col or not maktx_col:
+        return {}
+    keys = _matnr(english[matnr_col])
+    values = english[maktx_col]
+    valid = keys.ne('0') & _filled(values)
+    pairs = pd.DataFrame({'key': keys.loc[valid], 'value': values.loc[valid].astype(str).str.strip()})
+    return pairs.drop_duplicates('key', keep='first').set_index('key')['value'].to_dict()
+
+
+def attach_material_description_to_errors(error_df: pd.DataFrame, lookup: dict) -> pd.DataFrame:
+    if error_df is None or getattr(error_df, 'empty', True):
+        return error_df
+    key_col = find_col(error_df, ('MATNR', 'material_code', 'MATERIAL', 'MATERIAL_NUMBER', 'OBJEK'))
+    if key_col:
+        keys = _matnr(error_df[key_col])
+    elif '_DQ_MATNR' in error_df.columns:
+        keys = _matnr(error_df['_DQ_MATNR'])
+    else:
+        return error_df
+    mapped = keys.map(lookup or {}).fillna('')
+    out = error_df.copy()
+    if 'LOOKUP_MATERIAL_DESCRIPTION' in out.columns:
+        current = out['LOOKUP_MATERIAL_DESCRIPTION']
+        empty = ~_filled(current)
+        out.loc[empty, 'LOOKUP_MATERIAL_DESCRIPTION'] = mapped.loc[empty]
+    else:
+        out['LOOKUP_MATERIAL_DESCRIPTION'] = mapped
+    return out
+
+
 def _scope_mara_not_abp(mara: pd.DataFrame, makt: pd.DataFrame, rule_code: str) -> tuple[pd.DataFrame, dict, Optional[str]]:
     cached = getattr(mara, 'attrs', {}).get('_dq_mara_abp_scope')
     if isinstance(cached, tuple) and len(cached) == 3:
