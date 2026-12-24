@@ -93,6 +93,7 @@ class MemoryManager:
             self.use_parquet_cache = False
         self._ensure_db_integrity()
         if self.use_parquet_cache:
+            os.makedirs(self._parquet_cache_dir(), exist_ok=True)
             print(f'   {_term("INFO")} Parquet-кэш: {self._parquet_cache_dir()} (engine={self._parquet_engine}'
                   f'{", REBUILD" if self.rebuild_parquet_cache else ""})')
 
@@ -178,25 +179,90 @@ class MemoryManager:
             print(f'   {_term("WARNING")} {table_name}: parquet read failed ({e}), fallback SQLite')
             return None
 
+    def _unique_parquet_columns(self, columns):
+        seen = {}
+        names = []
+        for col in columns:
+            name = str(col)
+            count = seen.get(name, 0)
+            seen[name] = count + 1
+            names.append(name if count == 0 else f'{name}_{count}')
+        return names
+
+    def _parquet_text_series(self, series: pd.Series) -> pd.Series:
+        def conv(value):
+            if value is None:
+                return None
+            try:
+                if pd.isna(value):
+                    return None
+            except (TypeError, ValueError):
+                pass
+            return str(value)
+        return series.map(conv)
+
+    def _object_series_needs_text(self, series: pd.Series) -> bool:
+        kind = pd.api.types.infer_dtype(series, skipna=True)
+        return kind not in {
+            'empty',
+            'string',
+            'bytes',
+            'integer',
+            'floating',
+            'boolean',
+            'mixed-integer-float',
+        }
+
+    def _prepare_parquet_frame(self, df: pd.DataFrame, *, force_text: bool=False) -> pd.DataFrame:
+        out = df.copy()
+        out.columns = self._unique_parquet_columns(out.columns)
+        for col in out.columns:
+            series = out[col]
+            dtype_name = str(series.dtype)
+            if dtype_name == 'category':
+                series = series.astype(object)
+                out[col] = series
+                dtype_name = 'object'
+            if dtype_name != 'object':
+                continue
+            if force_text or self._object_series_needs_text(series):
+                out[col] = self._parquet_text_series(series)
+        return out
+
+    def _write_parquet_file(self, path: str, df: pd.DataFrame, engine: str) -> None:
+        df.to_parquet(path, engine=engine, index=False)
+
     def _save_parquet(self, table_name: str, df: pd.DataFrame):
         if not self.use_parquet_cache or not self._parquet_engine or df is None:
             return
-        try:
-            os.makedirs(self._parquet_cache_dir(), exist_ok=True)
-            path = self._parquet_path_for_table(table_name)
-            t0 = datetime.now()
-            # category → object for stable round-trip across engines
-            out = df.copy()
-            for c in out.columns:
-                if str(out[c].dtype) == 'category':
-                    out[c] = out[c].astype(object)
-            out.to_parquet(path, engine=self._parquet_engine, index=False)
-            self._write_saved_fingerprint(path)
-            dt = (datetime.now() - t0).total_seconds()
-            size_mb = os.path.getsize(path) / (1024 * 1024)
-            print(f'   {_term("SAVE")} {table_name}: parquet cache write {size_mb:.1f} MB in {dt:.1f}с')
-        except Exception as e:
-            print(f'   {_term("WARNING")} {table_name}: parquet write failed: {e}')
+        path = self._parquet_path_for_table(table_name)
+        t0 = datetime.now()
+        last_error = None
+        engines = [self._parquet_engine]
+        if self._parquet_engine != 'fastparquet':
+            try:
+                import fastparquet  # noqa: F401
+                engines.append('fastparquet')
+            except ImportError:
+                pass
+        for force_text in (False, True):
+            try:
+                out = self._prepare_parquet_frame(df, force_text=force_text)
+            except Exception as e:
+                last_error = e
+                continue
+            for engine in engines:
+                try:
+                    os.makedirs(self._parquet_cache_dir(), exist_ok=True)
+                    self._write_parquet_file(path, out, engine)
+                    self._write_saved_fingerprint(path)
+                    dt = (datetime.now() - t0).total_seconds()
+                    size_mb = os.path.getsize(path) / (1024 * 1024)
+                    print(f'   {_term("SAVE")} {table_name}: parquet cache write {size_mb:.1f} MB in {dt:.1f}с')
+                    return
+                except Exception as e:
+                    last_error = e
+        print(f'   {_term("WARNING")} {table_name}: parquet write failed: {last_error}')
 
     def _postprocess_loaded_df(self, df, table_name, actual_name=None):
         if df is None:
