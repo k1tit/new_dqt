@@ -99,7 +99,6 @@ class ReconAccountConsistencyValidator(BaseValidator):
         error_df['DQ_COLUMN_CHECKED'] = column_name
         ref_name = os.path.basename(used_ref) if used_ref else 'conf_recon_accounts'
         error_df['DQ_ERROR_DESCRIPTION'] = f'Invalid combination of account_group_code and reconciliation_account (reference: {ref_name})'
-        error_df['DQ_TIMESTAMP'] = pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')
         if self.error_saver:
             self._save_errors_if_needed(error_df)
         return (total_rows, error_count, error_df)

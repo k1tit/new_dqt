@@ -93,7 +93,6 @@ class PaymentTermsConsistencyValidator(BaseValidator):
         error_df['DQ_RULE_DESCRIPTION'] = self.rule_info.get('rule_description', '')
         error_df['DQ_COLUMN_CHECKED'] = 'KNB1_ZTERM'
         error_df['DQ_ERROR_DESCRIPTION'] = 'Consistency between Payment Terms on KNB1 and KNVV: KNB1_ZTERM not found in KNVV ZTERM set for the same KUNNR'
-        error_df['DQ_TIMESTAMP'] = pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')
         if self.error_saver:
             self._save_errors_if_needed(error_df)
         return (total_rows, error_count, error_df)

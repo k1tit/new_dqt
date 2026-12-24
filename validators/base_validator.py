@@ -2,7 +2,6 @@
 
 from abc import ABC, abstractmethod
 import pandas as pd
-from datetime import datetime
 try:
     from utils.symbols import Symbols
 except ImportError:
@@ -36,7 +35,6 @@ class BaseValidator(ABC):
         error_df['DQ_RULE_DESCRIPTION'] = self.rule_info['rule_description']
         error_df['DQ_COLUMN_CHECKED'] = self.rule_info.get('matched_column', '')
         error_df['DQ_ERROR_DESCRIPTION'] = error_description
-        error_df['DQ_TIMESTAMP'] = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         return error_df
 
     def _save_errors_if_needed(self, error_df):

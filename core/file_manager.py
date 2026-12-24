@@ -36,8 +36,7 @@ class ErrorFileManager:
         error_df_enhanced.insert(1, 'DQ_RULE_CODE', rule_code)
         error_df_enhanced.insert(2, 'DQ_RULE_DESCRIPTION', rule_description)
         error_df_enhanced.insert(3, 'DQ_QUALITY_CATEGORY', quality_category)
-        error_df_enhanced.insert(4, 'DQ_TIMESTAMP', datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
-        error_df_enhanced.insert(5, 'DQ_ERROR_TYPE', self._get_error_type(quality_category, rule_description))
+        error_df_enhanced.insert(4, 'DQ_ERROR_TYPE', self._get_error_type(quality_category, rule_description))
         self.all_errors.append({'table_name': table_name, 'rule_code': rule_code, 'error_df': error_df_enhanced, 'error_count': error_count})
         if error_count > 1000:
             csv_filename = f'{rule_code}_{table_name}.csv'

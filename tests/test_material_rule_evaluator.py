@@ -172,6 +172,33 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         self._assert_result(result, 3, 1)
         self.assertEqual(['1', '2', '3'], list(result['df']['MATNR']))
 
+    def test_rpc77_1_reads_spr_mm_weight_from_ausp(self):
+        mara = pd.DataFrame({
+            'MATNR': ['10', '11'],
+            'MTART': ['ZSF', 'ZRW'],
+            'NTGEW': [1.5, 2.0],
+            'GEWEI': ['KG', 'KG'],
+        })
+        tables = {
+            'AUSP': pd.DataFrame({
+                'OBJEK': ['10', '11'],
+                'ATINN': ['841', '841'],
+                'ATFLV': [1500, 1000],
+                'ATWRT': ['', ''],
+                'KLART': ['001', '001'],
+            }),
+        }
+        result = evaluate_mara_rule(
+            mara,
+            'RPCONF_77.1',
+            'NTGEW',
+            self.makt,
+            loader=lambda name: tables.get(name, pd.DataFrame()),
+        )
+        self._assert_result(result, 2, 1)
+        self.assertEqual(['10', '11'], list(result['df']['MATNR']))
+        self.assertEqual([True, False], list(result['ok_mask']))
+
     def test_rpc371_5_uses_weight_reference_v2(self):
         mara = pd.DataFrame({
             'MATNR': ['1', '2', '3', '4', '5'],
@@ -299,6 +326,44 @@ class MaterialRuleEvaluatorTests(unittest.TestCase):
         )
         self._assert_result(result, 2, 1)
         self.assertEqual(['10', '12'], list(result['df']['MATNR']))
+
+    def test_rpc53_2_reads_zmdm_tables_under_alias_names(self):
+        ausp = pd.DataFrame({
+            'ATINN': ['829'],
+            'OBJEK': ['10'],
+            'ATWRT': ['ABCDWXYZ'],
+            'KLART': ['001'],
+            'ATZHL': ['1'],
+        })
+        tables = {
+            'MARA': pd.DataFrame({
+                'MATNR': ['10'],
+                'MTART': ['ZFG'],
+                'MTPOS_MARA': ['NORM'],
+            }),
+            'MVKE': pd.DataFrame({
+                'MATNR': ['10'],
+                'MVGR1': ['BR'],
+                'MVGR2': ['FL'],
+                'MVGR3': ['PET'],
+                'MVGR4': ['050'],
+                'MVGR5': ['CS'],
+            }),
+            'ZMDM BP CODE': pd.DataFrame({'ATWRT4': ['ABCD'], 'MVGR1': ['BR'], 'MVGR2': ['FL']}),
+            'ZMDM PACK CODE': pd.DataFrame({
+                'PACKAGE_CODE': ['WXYZ'],
+                'pack_type': ['PET'],
+                'pack_size': ['050'],
+                'sales_unit': ['CS'],
+            }),
+        }
+        result = evaluate_ausp_bpp_rule(
+            ausp,
+            'RPCONF_53.2',
+            'ATWRT',
+            lambda name: tables.get(name, pd.DataFrame()),
+        )
+        self._assert_result(result, 1, 0)
 
     def test_rpc53_1_picks_bpp_atinn_from_mixed_ausp(self):
         ausp = pd.DataFrame({

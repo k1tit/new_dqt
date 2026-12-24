@@ -314,7 +314,6 @@ class ConformityValidator(BaseValidator):
             error_df['DQ_RULE_DESCRIPTION'] = self.rule_info.get('rule_description', '')
             error_df['DQ_COLUMN_CHECKED'] = column_name
             error_df['DQ_ERROR_DESCRIPTION'] = 'Invalid combination of account_group_code and reconciliation_account'
-            error_df['DQ_TIMESTAMP'] = pd.Timestamp.now().strftime('%Y-%m-%d %H:%M:%S')
             return (total_rows, error_count, error_df)
         if effective_rule_code in {'RCCONF_383.1', 'RCCONF_384.1'}:
             print(f'      [DEBUG] {effective_rule_code}: geo-format validator (any fractional digits after . or ,)')

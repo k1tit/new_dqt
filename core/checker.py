@@ -2210,9 +2210,18 @@ class FastDataQualityChecker:
                 return (0, 0)
 
             def _material_table_loader(requested_table):
-                from utils.material_rule_evaluator import AUSP_TABLE_NAMES_SENTINEL
+                from utils.material_rule_evaluator import AUSP_TABLE_NAMES_SENTINEL, TABLE_NAMES_SENTINEL
                 if str(requested_table or '').strip() == AUSP_TABLE_NAMES_SENTINEL:
                     return self._list_material_ausp_table_names()
+                if str(requested_table or '').strip() == TABLE_NAMES_SENTINEL:
+                    names = []
+                    getter = getattr(self.memory_manager, '_get_all_table_names', None)
+                    if callable(getter):
+                        try:
+                            names = list(getter() or [])
+                        except Exception:
+                            names = []
+                    return pd.DataFrame({'name': names})
                 cache_key = str(requested_table or '').strip().upper()
                 cached = self._material_rule_table_cache.get(cache_key)
                 if cached is not None:
@@ -3225,6 +3234,8 @@ class FastDataQualityChecker:
         """Сохраняет строки с ошибками. Для ADR2 лимит на число строк снят."""
         if error_df is None or error_df.empty:
             return
+        if 'DQ_TIMESTAMP' in error_df.columns:
+            error_df = error_df.drop(columns=['DQ_TIMESTAMP'])
         try:
             error_df = self._promote_lookup_columns_in_error_df(error_df)
         except Exception:
@@ -3311,7 +3322,7 @@ class FastDataQualityChecker:
                     pass
             if tel_col is None:
                 for c in error_df.columns:
-                    if c in ('DQ_ERROR_TYPE', 'DQ_RULE_CODE', 'DQ_COLUMN_CHECKED', 'DQ_ERROR_DESCRIPTION', 'DQ_TIMESTAMP', 'DQ_RULE_DESCRIPTION'):
+                    if c in ('DQ_ERROR_TYPE', 'DQ_RULE_CODE', 'DQ_COLUMN_CHECKED', 'DQ_ERROR_DESCRIPTION', 'DQ_RULE_DESCRIPTION'):
                         continue
                     cn = str(c).upper().replace('_', '').replace(' ', '')
                     if 'TELNUMBER' in cn or 'TELNR' in cn or ('TEL' in cn and 'NUM' in cn):
@@ -3323,7 +3334,7 @@ class FastDataQualityChecker:
             else:
                 drop_mask = pd.Series(False, index=error_df.index)
                 for c in error_df.columns:
-                    if c in ('DQ_ERROR_TYPE', 'DQ_RULE_CODE', 'DQ_COLUMN_CHECKED', 'DQ_ERROR_DESCRIPTION', 'DQ_TIMESTAMP', 'DQ_RULE_DESCRIPTION'):
+                    if c in ('DQ_ERROR_TYPE', 'DQ_RULE_CODE', 'DQ_COLUMN_CHECKED', 'DQ_ERROR_DESCRIPTION', 'DQ_RULE_DESCRIPTION'):
                         continue
                     drop_mask = drop_mask | error_df[c].apply(_fmt_ok)
             if drop_mask.any():

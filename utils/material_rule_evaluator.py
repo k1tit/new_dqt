@@ -68,6 +68,7 @@ MATERIAL_AUSP_TABLES = frozenset({
     MATERIAL_BPP_AUSP_TABLE,
 })
 AUSP_TABLE_NAMES_SENTINEL = '__AUSP_TABLE_NAMES__'
+TABLE_NAMES_SENTINEL = '__TABLE_NAMES__'
 CUSTOMER_AUSP_SLICES = frozenset({'AUSP_143', 'AUSP_148', 'AUSP_151', 'AUSP_601'})
 
 FINISHED_GOODS_TYPES = frozenset({'ZFG', 'ZFGS', 'ZFGC', 'ZFGM', 'ZFGA', 'ZNVM'})
@@ -1080,9 +1081,16 @@ def _evaluate_net_vs_spr(work, stats, rc, loader, mtart, matnr, value_col) -> di
         return _empty_result(f'{rc}: MARA.GEWEI не найден', stats)
     spr = _spr_weight_lookup(loader)
     if not spr:
-        ausp = _load(loader, 'AUSP')
-        cols = ', '.join(str(c) for c in list(getattr(ausp, 'columns', []))[:12]) if ausp is not None else ''
-        extra = f', AUSP строк {0 if ausp is None else len(ausp):,}, колонки: {cols}' if cols or ausp is not None else ''
+        parts = []
+        for name in ('AUSP', 'AUSP_MATERIAL', 'AUSP 829.861'):
+            frame = _load(loader, name)
+            cols = ', '.join(str(c) for c in list(getattr(frame, 'columns', []))[:8]) if frame is not None else ''
+            parts.append(f'{name} строк {0 if frame is None else len(frame):,}' + (f' [{cols}]' if cols else ''))
+        names = _table_names_from_loader(loader)
+        ausp_names = [name for name in names if 'AUSP' in str(name).upper()]
+        extra = '; ' + '; '.join(parts)
+        if ausp_names:
+            extra += '; AUSP в базе: ' + ', '.join(ausp_names)
         return _empty_result(f'{rc}: AUSP SPR_MM_WEIGHT не найден{extra}', stats)
     net = _numbers(work[value_col])
     grams = _weight_grams(net, work[unit_col])
@@ -1123,6 +1131,22 @@ def _load(loader: Callable[[str], pd.DataFrame], table_name: str) -> pd.DataFram
     except Exception as exc:
         print(f'      [WARN] не удалось прочитать {table_name}: {exc}')
         return pd.DataFrame()
+
+
+def _load_first(loader, names: Sequence[str]) -> pd.DataFrame:
+    for name in names:
+        frame = _load(loader, name)
+        if frame is not None and not frame.empty:
+            return frame
+    return pd.DataFrame()
+
+
+def _table_names_from_loader(loader) -> list[str]:
+    frame = _load(loader, TABLE_NAMES_SENTINEL)
+    if frame is None or frame.empty:
+        return []
+    col = frame.columns[0]
+    return [str(v) for v in frame[col].tolist() if str(v).strip()]
 
 
 def _dedupe_bpp_ausp(ausp: pd.DataFrame, atinn_col: str, objek_col: str) -> pd.DataFrame:
@@ -1474,15 +1498,18 @@ def _evaluate_bpp_completeness(bpp_rows: pd.DataFrame, loader, stats: dict, rc: 
 def _evaluate_bpp_mvgr_match(bpp_rows: pd.DataFrame, loader, stats: dict, rc: str) -> dict:
     if bpp_rows is None or bpp_rows.empty:
         return _empty_result(f'{rc}: нет CCHBC_BPP_CODE в AUSP 829.861', stats)
-    bp = _load(loader, 'ZMDM_BP_CODE')
-    pack = _load(loader, 'ZMDM_PACK_CODE')
+    bp = _load_first(loader, ('ZMDM_BP_CODE', 'ZMDM BP CODE', 'ZMDMBPCODE', 'BP_CODE'))
+    pack = _load_first(loader, ('ZMDM_PACK_CODE', 'ZMDM PACK CODE', 'ZMDMPACKCODE', 'PACK_CODE'))
     mvke = _load(loader, 'MVKE')
     mara = _load(loader, 'MARA')
     if bp is None or bp.empty or pack is None or pack.empty:
         bp_state = 'нет' if bp is None or bp.empty else f'{len(bp):,} строк'
         pack_state = 'нет' if pack is None or pack.empty else f'{len(pack):,} строк'
+        names = _table_names_from_loader(loader)
+        zmdm = [name for name in names if 'ZMDM' in str(name).upper() or 'PACK' in str(name).upper() or str(name).upper() in {'BP_CODE', 'PACK_CODE'}]
+        extra = f'; в базе: {", ".join(zmdm)}' if zmdm else (f'; таблицы базы: {", ".join(names[:20])}' if names else '')
         return _empty_result(
-            f'{rc}: нет ZMDM_BP_CODE или ZMDM_PACK_CODE (BP: {bp_state}, PACK: {pack_state})',
+            f'{rc}: нет ZMDM_BP_CODE или ZMDM_PACK_CODE (BP: {bp_state}, PACK: {pack_state}){extra}',
             stats,
         )
     if mvke is None or mvke.empty:

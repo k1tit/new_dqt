@@ -438,13 +438,11 @@ class TaxNumHandler:
     def _annotate_error_df(self, error_df: pd.DataFrame, rule_code: str, rule_description: str, real_column: str) -> pd.DataFrame:
         if error_df is None or error_df.empty:
             return error_df
-        ts = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         out = error_df.copy()
         out['DQ_RULE_CODE'] = rule_code
         out['DQ_RULE_DESCRIPTION'] = rule_description
         out['DQ_COLUMN_CHECKED'] = real_column
         out['DQ_ERROR_TYPE'] = 'CONFORMITY'
-        out['DQ_TIMESTAMP'] = ts
         return out
 
     def _coalesce_tax_number_series(self) -> Tuple[str, pd.Series]:

@@ -275,9 +275,13 @@ class MemoryManager:
                 if 'ATWRT' in str(c).upper():
                     atwrt_col = c
                     break
-        if not atinn_col and len(cols) >= 2:
+        if not atinn_col and len(cols) == 39:
+            atinn_col = cols[2]
+        elif not atinn_col and len(cols) >= 2:
             atinn_col = cols[1]
-        if not atwrt_col and len(cols) >= 3:
+        if not atwrt_col and len(cols) == 39:
+            atwrt_col = cols[7]
+        elif not atwrt_col and len(cols) >= 3:
             atwrt_col = cols[2]
         return (atinn_col, atwrt_col)
 
@@ -404,6 +408,15 @@ class MemoryManager:
                 ku = str(key).strip().upper()
                 if ku.startswith('ZBUT0000P3VVI9') and df is not None:
                     self.data_cache['ZBUT0000P3VVI9'] = df
+                    break
+        for logical in ('ZMDM_BP_CODE', 'ZMDM_PACK_CODE', 'AUSP', 'CABN', 'MARM'):
+            if logical in self.data_cache and self.data_cache[logical] is not None and not getattr(self.data_cache[logical], 'empty', True):
+                continue
+            want = logical.replace('_', '').replace(' ', '')
+            for key, df in self.data_cache.items():
+                compact = str(key).strip().upper().replace('_', '').replace(' ', '')
+                if compact == want and df is not None:
+                    self.data_cache[logical] = df
                     break
 
     def _store_loaded_table(self, table_name, df):
@@ -667,6 +680,8 @@ class MemoryManager:
             return False
         if u in self.AUSP_CUSTOMER_SLICES:
             return False
+        if self._is_ausp_equipment_name(u):
+            return False
         return u == 'AUSP' or u.startswith('AUSP_') or is_material_bpp_ausp_table(u)
 
     def _filter_df_by_atinn(self, df, atinn_needed):
@@ -800,7 +815,7 @@ class MemoryManager:
         except Exception:
             sqlite_names = []
         for table_name in sqlite_names:
-            if str(table_name or '').strip().upper() != 'AUSP':
+            if not self._is_ausp_classification_source_name(table_name):
                 continue
             sliced = self._sqlite_filter_ausp_atinn(table_name, needed)
             if sliced is not None and not sliced.empty:
@@ -812,18 +827,24 @@ class MemoryManager:
             self.data_cache['AUSP'] = out
             print(f'   {_term("INFO")} AUSP: материальный срез {len(out):,} строк ATINN={sorted(needed)}')
             return out
-        if not self.ensure_table_loaded('AUSP', reload_if_empty=True):
+        for table_name in list(sqlite_names) + ['AUSP', 'AUSP 829.861', 'AUSP_MATERIAL']:
+            if table_name != 'AUSP_MATERIAL' and not self._is_ausp_classification_source_name(table_name) and str(table_name).strip().upper() != 'AUSP_MATERIAL':
+                continue
+            if not self.ensure_table_loaded(table_name, reload_if_empty=True):
+                continue
+            full = self.get_table(table_name)
+            if full is not None and not full.empty:
+                from utils.sap_fixed_headers import apply_fixed_sap_header
+                full = apply_fixed_sap_header(full, 'AUSP')
+            sliced = self._filter_df_by_atinn(full, needed)
+            if sliced is not None and not sliced.empty:
+                parts.append(sliced)
+        if not parts:
             return pd.DataFrame()
-        full = self.get_table('AUSP')
-        if full is not None and not full.empty:
-            from utils.sap_fixed_headers import apply_fixed_sap_header
-            full = apply_fixed_sap_header(full, 'AUSP')
-        sliced = self._filter_df_by_atinn(full, needed)
-        if sliced is None or sliced.empty:
-            return pd.DataFrame()
-        self.data_cache['AUSP'] = sliced
-        print(f'   {_term("INFO")} AUSP: после чтения оставлен срез {len(sliced):,} строк')
-        return sliced
+        out = pd.concat(parts, ignore_index=True)
+        self.data_cache['AUSP'] = out
+        print(f'   {_term("INFO")} AUSP: после чтения оставлен срез {len(out):,} строк')
+        return out
 
     def _get_dfkkbptaxnum_taxtype_column(self, df):
         if df is None or df.empty or (not hasattr(df, 'columns')):
@@ -1340,6 +1361,15 @@ class MemoryManager:
                     df = self.data_cache[k]
                     cache_key = k
                     break
+        if df is None:
+            want = requested_upper.replace('_', '').replace(' ', '')
+            if want:
+                for k in self.data_cache:
+                    compact = str(k).strip().upper().replace('_', '').replace(' ', '')
+                    if compact == want:
+                        df = self.data_cache[k]
+                        cache_key = k
+                        break
         if df is not None and (not df.empty) and (requested_upper == 'ADRC'):
             df = self._apply_adrc_reserved_filter(df, 'ADRC')
             if cache_key is not None:
@@ -1369,6 +1399,12 @@ class MemoryManager:
         if requested_upper == 'ZBUT0000P3VVI9':
             for k in self.data_cache:
                 if str(k).strip().upper().startswith('ZBUT0000P3VVI9'):
+                    return True
+        want = requested_upper.replace('_', '').replace(' ', '')
+        if want:
+            for k in self.data_cache:
+                compact = str(k).strip().upper().replace('_', '').replace(' ', '')
+                if compact == want:
                     return True
         return False
 
