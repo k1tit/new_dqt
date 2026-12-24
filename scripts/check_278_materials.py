@@ -15,8 +15,21 @@ MATERIALS = ('80002580', '80003540', '80004080')
 MATRIX_REL = os.path.join('json files', 'conf_cde_category_door_equivalent.json')
 
 
+def raw_text(value):
+    if value is None:
+        return ''
+    text = str(value).strip()
+    if text.lower() in {'none', 'null', 'nan', '<na>'}:
+        return ''
+    return text
+
+
 def ltrim_zeros(value):
-    text = str(value or '').strip()
+    text = raw_text(value)
+    if text.endswith('.0'):
+        head = text[:-2]
+        if head.isdigit() or (head.startswith('-') and head[1:].isdigit()):
+            text = head
     stripped = text.lstrip('0')
     return stripped or '0'
 
@@ -64,9 +77,11 @@ def load_matrix(path):
 
 
 def parse_doors(atflv, atwrt):
-    raw = atflv if str(atflv or '').strip() not in {'', 'None', 'nan', 'NaN'} else atwrt
+    raw = raw_text(atflv) or raw_text(atwrt)
+    if not raw:
+        return None
     try:
-        return round(float(str(raw).replace(',', '.')), 1)
+        return round(float(raw.replace(',', '.')), 1)
     except (TypeError, ValueError):
         return None
 
@@ -85,15 +100,25 @@ def count_vequi(conn, table, matnr):
 
 def inob_cuobjs(conn, table, matnr):
     columns = table_columns(conn, table)
-    obj_col = pick_column(columns, ('OBJEK', 'MATNR', 'OBJECT'))
+    obj_col = pick_column(columns, ('OBJEK', 'OBJECT'))
+    mat_col = pick_column(columns, ('MATNR',))
     cu_col = pick_column(columns, ('CUOBJ', 'CUOBJ_IN', 'INSTANCE'))
-    if not obj_col or not cu_col:
+    if not cu_col or (not obj_col and not mat_col):
         return None, []
+    key = ltrim_zeros(matnr)
+    clauses = []
+    params = []
+    if mat_col:
+        clauses.append(f'LTRIM(CAST("{mat_col}" AS TEXT), \'0\') = ?')
+        params.append(key)
+    if obj_col:
+        clauses.append(f'LTRIM(CAST("{obj_col}" AS TEXT), \'0\') = ?')
+        params.append(key)
     rows = conn.execute(
-        f'SELECT "{obj_col}", "{cu_col}" FROM "{table}" WHERE LTRIM(CAST("{obj_col}" AS TEXT), \'0\') = ?',
-        (ltrim_zeros(matnr),),
+        f'SELECT "{cu_col}" FROM "{table}" WHERE ' + ' OR '.join(clauses),
+        params,
     ).fetchall()
-    return len(rows), sorted({ltrim_zeros(row[1]) for row in rows if ltrim_zeros(row[1]) != '0'})
+    return len(rows), sorted({ltrim_zeros(row[0]) for row in rows if ltrim_zeros(row[0]) != '0'})
 
 
 def ausp_chars(conn, table, cuobj):
@@ -113,13 +138,15 @@ def ausp_chars(conn, table, cuobj):
     ).fetchall()
     category = None
     doors = None
+    doors_raw = None
     for atinn, atwrt, atflv in rows:
         code = ltrim_zeros(atinn)
         if code == '30':
-            category = str(atwrt or '').strip().upper() or None
+            category = raw_text(atwrt).upper() or None
         if code == '52':
+            doors_raw = {'ATFLV': raw_text(atflv), 'ATWRT': raw_text(atwrt)}
             doors = parse_doors(atflv, atwrt)
-    return {'rows': len(rows), 'category': category, 'doors': doors}
+    return {'rows': len(rows), 'category': category, 'doors': doors, 'doors_raw': doors_raw}
 
 
 def main():
@@ -160,17 +187,20 @@ def main():
             if not cuobjs:
                 print('материала нет в INOB')
                 continue
-            print('CUOBJ:', ', '.join(cuobjs))
+            print('CUOBJ count:', len(cuobjs))
+            print('CUOBJ:', ', '.join(cuobjs[:30]))
             for cuobj in cuobjs:
                 chars = ausp_chars(conn, ausp, cuobj)
                 if chars is None:
                     raise SystemExit('в AUSP_EQUIPMENT нет колонок OBJEK/ATINN')
                 category = chars['category']
                 doors = chars['doors']
-                print(f'CUOBJ {cuobj}: AUSP rows={chars["rows"]}, ATINN30={category}, ATINN52={doors}')
+                print(f'CUOBJ {cuobj}: AUSP rows={chars["rows"]}, ATINN30={category}, ATINN52={doors}, raw={chars["doors_raw"]}')
                 if not category or doors is None:
                     print('category or doors empty: RCCONF_278.1 эту строку не оценивает')
                     continue
+                if doors == 0:
+                    print('двери = 0: значение заполнено, RCCONF_278.1 оценивает строку')
                 allowed_doors = sorted(allowed.get(category, set()))
                 pair_ok = doors in allowed.get(category, set())
                 print('matrix has this pair:', pair_ok)

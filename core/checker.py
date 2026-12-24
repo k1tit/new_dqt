@@ -5429,7 +5429,7 @@ class FastDataQualityChecker:
             k = ltrim_zeros(objek)
             if not k or k in out:
                 continue
-            s = str(val or '').strip()
+            s = '' if val is None else str(val).strip()
             if s and s.lower() not in ('none', 'null', 'nan', '<na>'):
                 out[k] = s
         setattr(self, cache_attr, out)
@@ -6739,7 +6739,7 @@ class FastDataQualityChecker:
         def _char_value(row):
             if str(row['_atinn']) == '52' and atlfv_col:
                 v = row[atlfv_col]
-                s = str(v or '').strip()
+                s = '' if v is None else str(v).strip()
                 if s and s.lower() not in ('none', 'null', 'nan', '<na>'):
                     return v
             return row[atwrt_col]
