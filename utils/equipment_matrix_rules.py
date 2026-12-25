@@ -122,6 +122,41 @@ def load_cooler_status_matrix() -> tuple[dict[str, set[str]], set[str], str | No
     return (allowed, no_cooler, path)
 
 
+def norm_material_key(v: Any) -> str:
+    if v is None:
+        return ''
+    try:
+        import pandas as pd
+        if isinstance(v, float) and pd.isna(v):
+            return ''
+    except Exception:
+        pass
+    s = str(v).replace('\ufeff', '').replace('\xa0', ' ').strip()
+    if s.lower() in ('', 'none', 'null', 'nan', '<na>', 'nat', 'n/a', 'na'):
+        return ''
+    if re.fullmatch(r'\d+\.0+', s):
+        s = s.split('.')[0]
+    s = s.lstrip('0')
+    return s or '0'
+
+
+def _load_door_equivalent_payload() -> tuple[dict, str | None]:
+    for path in _conf_paths('conf_cde_category_door_equivalent.json'):
+        path = os.path.abspath(path)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+        except Exception:
+            continue
+        if isinstance(data, dict):
+            return (data, path)
+        if isinstance(data, list):
+            return ({'mappings': data}, path)
+    return ({}, None)
+
+
 def load_door_equivalent_matrix() -> tuple[dict[str, set[float]], str | None]:
     """category -> set of door_equivalent floats."""
     rows, path = load_conf_mappings('conf_cde_category_door_equivalent.json')
@@ -133,6 +168,19 @@ def load_door_equivalent_matrix() -> tuple[dict[str, set[float]], str | None]:
             continue
         out.setdefault(cat, set()).add(eq)
     return (out, path)
+
+
+def load_door_equivalent_skips() -> tuple[set[str], set[str], str | None]:
+    payload, path = _load_door_equivalent_payload()
+    materials = {
+        key for key in (norm_material_key(v) for v in (payload.get('skip_materials') or []))
+        if key
+    }
+    categories = {
+        key for key in (norm_category_code(v) for v in (payload.get('skip_categories') or []))
+        if key
+    }
+    return (materials, categories, path)
 
 
 def account_group_like_7pct(v: Any) -> bool:

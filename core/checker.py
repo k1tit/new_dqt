@@ -52,6 +52,8 @@ try:
         eval_rcconf_342_2,
         load_cooler_status_matrix,
         load_door_equivalent_matrix,
+        load_door_equivalent_skips,
+        norm_material_key,
         norm_block_code,
         norm_category_code,
         norm_cde_type,
@@ -6785,6 +6787,7 @@ class FastDataQualityChecker:
     def _process_equipment_door_equivalent_matrix(self, rule_code, df, table_name, rule, save_result, timestamp):
         """RCCONF_278.1: AT30×AT52 via INOB→V_EQUI; status via JEST+TJ30T."""
         matrix, matrix_path = load_door_equivalent_matrix()
+        skip_materials, skip_categories, _skip_path = load_door_equivalent_skips()
         if not matrix:
             self._log_skipped_rule(rule, table_name, 'conf_cde_category_door_equivalent.json не найден или пуст', timestamp)
             return (0, 0)
@@ -6841,6 +6844,21 @@ class FastDataQualityChecker:
             )
             if why:
                 skip_reasons.append(why)
+                results.append(None)
+                continue
+            matnr_raw = ''
+            if '_matnr' in work.columns:
+                matnr_raw = work.at[idx, '_matnr']
+            elif 'MATNR' in work.columns:
+                matnr_raw = work.at[idx, 'MATNR']
+            matnr_key = norm_material_key(matnr_raw)
+            cat_key = norm_category_code(work.at[idx, cat_col])
+            if matnr_key and matnr_key in skip_materials:
+                skip_reasons.append(f'material {matnr_key} excluded from RCCONF_278.1')
+                results.append(None)
+                continue
+            if cat_key and cat_key in skip_categories:
+                skip_reasons.append(f'category {cat_key} excluded from RCCONF_278.1')
                 results.append(None)
                 continue
             results.append(eval_rcconf_278_1(work.at[idx, cat_col], work.at[idx, doors_col], matrix))
