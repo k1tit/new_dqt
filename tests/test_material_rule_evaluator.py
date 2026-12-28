@@ -1432,6 +1432,14 @@ class SmallScopeCommentTests(unittest.TestCase):
         ausp_errors = pd.DataFrame({'OBJEK': ['10'], 'ATWRT': ['ABC']})
         ausp_named = attach_material_description_to_errors(ausp_errors, lookup)
         self.assertEqual(['COLA EN'], list(ausp_named['LOOKUP_MATERIAL_DESCRIPTION']))
+        equipment_errors = pd.DataFrame({
+            'OBJEK': ['131666'],
+            '_matnr': ['00000000000080002580'],
+        })
+        lookup_eq = dict(lookup)
+        lookup_eq['80002580'] = 'COOLER MODEL'
+        equipment_named = attach_material_description_to_errors(equipment_errors, lookup_eq)
+        self.assertEqual(['COOLER MODEL'], list(equipment_named['LOOKUP_MATERIAL_DESCRIPTION']))
         already = pd.DataFrame({
             'MATNR': ['10', '20'],
             'LOOKUP_MATERIAL_DESCRIPTION': ['KEEP', ''],

@@ -593,6 +593,8 @@ class FastDataQualityChecker:
         if t == 'AUSP' and atinn_norm in self.AUSP_EQUIPMENT_ATINN:
             print(f'      [WARN] AUSP (customer): ATINN={atinn_norm} относится к AUSP_EQUIPMENT')
         atinn_col, atwrt_col = self._find_ausp_columns(df.columns, table_name)
+        if t == 'AUSP_601' and atinn_norm == '601' and not atwrt_col:
+            atwrt_col = self._find_col_by_names(df, ('RED_OUTLET', 'ZRED_OUTLET'))
         if not atinn_col or not atwrt_col:
             return (None, None, None)
         value_col = atwrt_col
@@ -1774,14 +1776,10 @@ class FastDataQualityChecker:
             ausp_filtered, ausp_atwrt_col, ausp_temporary_name = self._apply_ausp_filter(df, column_to_check, table_name, rule=rule)
             if ausp_filtered is not None and ausp_atwrt_col is not None and ausp_temporary_name:
                 if ausp_filtered.empty:
-                    atinn_val = None
                     if self._is_material_ausp_rule(rule):
                         atinn_val = 'CCHBC_BPP_CODE via CABN'
-                    elif self.ausp_atinn_mapping:
-                        for k, v in self.ausp_atinn_mapping.items():
-                            if (k or '').strip().upper() == (column_to_check or '').strip().upper():
-                                atinn_val = v
-                                break
+                    else:
+                        atinn_val = self._resolve_ausp_atinn_value(rule)
                     if atinn_val is None and column_to_check:
                         m = re.search('ATINN\\s*[=\\(]\\s*(\\d+)', column_to_check or '', re.IGNORECASE)
                         if m:
@@ -3238,8 +3236,7 @@ class FastDataQualityChecker:
             return
         if 'DQ_TIMESTAMP' in error_df.columns:
             error_df = error_df.drop(columns=['DQ_TIMESTAMP'])
-        if self.load_profile == 'material':
-            error_df = self._attach_material_description_to_error_df(error_df)
+        error_df = self._attach_material_description_to_error_df(error_df)
         try:
             error_df = self._promote_lookup_columns_in_error_df(error_df)
         except Exception:
@@ -9633,6 +9630,11 @@ class FastDataQualityChecker:
                     if 'KTOKD' not in error_df.columns:
                         error_df.insert(0, 'KTOKD', '')
                         error_df.insert(1, 'KTOKD_SOURCE', 'KNA1')
+                error_df = self._attach_material_description_to_error_df(error_df)
+                try:
+                    error_df = self._promote_lookup_columns_in_error_df(error_df)
+                except Exception:
+                    pass
                 filename = f'{rule_code}_{safe_table_name}_errors_{timestamp}.xlsx'
                 filepath = os.path.join(errors_dir, filename)
                 max_data_rows = self.EXCEL_MAX_ROWS - 1

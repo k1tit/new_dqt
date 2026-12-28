@@ -425,11 +425,14 @@ def material_description_lookup(makt: pd.DataFrame) -> dict:
 def attach_material_description_to_errors(error_df: pd.DataFrame, lookup: dict) -> pd.DataFrame:
     if error_df is None or getattr(error_df, 'empty', True):
         return error_df
-    key_col = find_col(error_df, ('MATNR', 'material_code', 'MATERIAL', 'MATERIAL_NUMBER', 'OBJEK'))
+    key_col = find_col(
+        error_df,
+        ('MATNR', '_matnr', 'material_code', 'MATERIAL', 'MATERIAL_NUMBER', '_DQ_MATNR'),
+    )
+    if not key_col:
+        key_col = find_col(error_df, ('OBJEK',))
     if key_col:
         keys = _matnr(error_df[key_col])
-    elif '_DQ_MATNR' in error_df.columns:
-        keys = _matnr(error_df['_DQ_MATNR'])
     else:
         return error_df
     mapped = keys.map(lookup or {}).fillna('')
