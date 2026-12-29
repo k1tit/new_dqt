@@ -941,7 +941,7 @@ class FastDataQualityChecker:
             self.logger.error(f'Ошибка загрузки конфигурации: {e}')
             return {}
 
-    def run_quality_checks_fast(self, specific_table: str=None, table_list: list=None, only_rule_codes: set | None=None):
+    def run_quality_checks_fast(self, specific_table: str=None, table_list: list=None, only_rule_codes: set | None=None, *, report_owners: set[str] | None=None):
         """Главный вход прогона: загрузка таблиц и проверка правил."""
 
         def _filter_rules(rules, codes):
@@ -1143,7 +1143,7 @@ class FastDataQualityChecker:
         if specific_table:
             report_name = f'{self.report_prefix}_{self._safe_filename_token(specific_table)}'
         self._progress_set_phase('report', total=4, detail='сводка Excel')
-        self._create_correct_report(report_name, file_timestamp)
+        self._create_correct_report(report_name, file_timestamp, report_owners=report_owners)
         self._finish_run_progress()
         print(f'\n' + '=' * 100)
         print(f'\x1b[1mПРОВЕРКА ЗАВЕРШЕНА\x1b[0m')
@@ -3626,7 +3626,7 @@ class FastDataQualityChecker:
         except Exception as e:
             print(f'   [WARN] Не удалось сохранить ADR2 ошибки в БД: {e}')
 
-    def run(self, specific_table: str=None, table_list: list=None, only_rule_codes: set | None=None):
+    def run(self, specific_table: str=None, table_list: list=None, only_rule_codes: set | None=None, *, report_owners: set[str] | None=None):
         print(f'\n' + '=' * 100)
         print(f'\x1b[1mЗАПУСК СИСТЕМЫ ПРОВЕРКИ КАЧЕСТВА\x1b[0m')
         print(f'=' * 100)
@@ -3640,7 +3640,10 @@ class FastDataQualityChecker:
             print(f'[INFO] Изолированный режим: только правила {sorted(only_rule_codes)}')
         print(f'[INFO] Настройки: все ошибки пишутся в Excel (лист до {self.EXCEL_MAX_ROWS - 1:,} строк, дальше следующий лист)')
         print(f'=' * 100)
-        results_df = self.run_quality_checks_fast(specific_table=specific_table, table_list=table_list, only_rule_codes=only_rule_codes)
+        results_df = self.run_quality_checks_fast(
+            specific_table=specific_table, table_list=table_list,
+            only_rule_codes=only_rule_codes, report_owners=report_owners,
+        )
         if not results_df.empty:
             print(f'\n' + '=' * 100)
             print(f'\x1b[1mПРОВЕРКА ЗАВЕРШЕНА УСПЕШНО!\x1b[0m')
@@ -9796,11 +9799,27 @@ class FastDataQualityChecker:
                 with open(path, encoding='utf-8') as fh:
                     raw = json.load(fh)
                 if isinstance(raw, dict):
-                    owners = {str(k).strip().upper(): str(v).strip() for k, v in raw.items() if not str(k).startswith('_')}
+                    owners = {
+                        code.strip().upper(): owner.strip()
+                        for code, owner in raw.items()
+                        if not code.strip().startswith('_') and isinstance(owner, str) and owner.strip()
+                    }
             except Exception as exc:
                 print(f'[WARN] Ответственные не загружены ({path}): {exc}')
             self._rule_owners = owners
         return owners.get(str(rule_code or '').strip().upper(), '')
+
+    def get_rules_by_owner(self) -> dict[str, dict[str, set[str]]]:
+        """Активные правила профиля по ответственным и таблицам."""
+        self._rule_owners = None
+        by_owner = {}
+        for table_name, rules in self.load_configuration().items():
+            for rule in rules:
+                code = rule.get('rule_code')
+                owner = self._rule_owner(code) if code else ''
+                if owner:
+                    by_owner.setdefault(owner, {}).setdefault(table_name, set()).add(code)
+        return by_owner
 
     REPORT_OWNER_GROUPS = (
         ('Sales&Master Data', ('Master Data', 'Master Data Name&Address')),
@@ -9849,7 +9868,7 @@ class FastDataQualityChecker:
         name = months[month - 1]
         return f'Период: {name[:1].upper()}{name[1:]} {year}'
 
-    def _create_report_sheet(self, wb, summary_sheet_title: str, summary_last_row: Optional[int], ordered_results, summary_columns=None, data_start: int=7):
+    def _create_report_sheet(self, wb, summary_sheet_title: str, summary_last_row: Optional[int], ordered_results, summary_columns=None, data_start: int=7, *, report_owners: set[str] | None=None):
         """Лист Report: итог с весами, сводка по ответственным и десять правил с наибольшим числом ошибок."""
         sheet_name = 'Report'
         if sheet_name in wb.sheetnames:
@@ -10003,7 +10022,17 @@ class FastDataQualityChecker:
         ranked.sort(key=lambda item: (-item[0], item[1]))
         top_rows = ranked[:10]
         row = 8
-        for group_name, members in self.REPORT_OWNER_GROUPS:
+        owner_groups = self.REPORT_OWNER_GROUPS
+        if report_owners is not None:
+            grouped = {member for _, members in owner_groups for member in members}
+            other_owners = tuple(sorted(report_owners - grouped, key=str.casefold))
+            owner_groups = tuple(
+                (group, tuple(member for member in members if member in report_owners))
+                for group, members in owner_groups
+            ) + (('Прочие', other_owners),)
+        for group_name, members in owner_groups:
+            if not members:
+                continue
             block_start = row
             for index, member in enumerate(members):
                 zebra = fill_alt if index % 2 else fill_white
@@ -10346,7 +10375,7 @@ class FastDataQualityChecker:
         print('[INFO] Подходящий отчёт со сводкой не найден')
         return None
 
-    def _create_correct_report(self, report_name: str='quality_check_report', timestamp=None):
+    def _create_correct_report(self, report_name: str='quality_check_report', timestamp=None, *, report_owners: set[str] | None=None):
         """Пишет книгу сводки и лист Report после прогона."""
         try:
             if not self.results:
@@ -10371,6 +10400,8 @@ class FastDataQualityChecker:
             ws['A3'] = f'Дата проверки: {check_date}'
             ws['A3'].font = Font(size=9, italic=True)
             ws['A4'] = ''
+            if report_owners is not None:
+                ws['A4'] = f"Мини-отчёт. Ответственные: {', '.join(sorted(report_owners, key=str.casefold))}"
             headers = [
                 'Код правила', 'Описание', 'Ответственный', 'Категория',
                 'Всего записей', 'Успешно', 'Ошибок', '% успеха', 'Статус',
@@ -10479,11 +10510,16 @@ class FastDataQualityChecker:
             title_span = len(headers)
             for title_row in (1, 2, 3, 5):
                 ws.merge_cells(start_row=title_row, start_column=1, end_row=title_row, end_column=title_span)
+            if report_owners is not None:
+                ws.merge_cells(start_row=4, start_column=1, end_row=4, end_column=title_span)
             progress = getattr(self, 'run_progress', None)
             if progress is not None:
                 progress.update(1, 4, 'сводка')
             try:
-                self._create_report_sheet(wb, summary_sheet_title=ws.title, summary_last_row=row_num - 1, ordered_results=ordered_results)
+                self._create_report_sheet(
+                    wb, summary_sheet_title=ws.title, summary_last_row=row_num - 1,
+                    ordered_results=ordered_results, report_owners=report_owners,
+                )
             except Exception as report_err:
                 print(f'\n[WARN] Лист Report: {report_err}')
                 traceback.print_exc()

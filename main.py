@@ -6,6 +6,8 @@ import os
 import sys
 import argparse
 import logging
+import tempfile
+from collections import Counter
 from datetime import datetime, time
 _PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
 if _PROJECT_ROOT not in sys.path:
@@ -183,13 +185,13 @@ def list_tables(checker):
     print(f'Всего таблиц в БД: {len(tables)}')
     return tables
 
-def _recreate_checker_from(checker):
+def _recreate_checker_from(checker, *, output_dir=None):
     """Перезагрузить core/checker.py с диска и создать новый экземпляр (актуальный код)."""
     FastDataQualityChecker = load_checker_module()
-    return FastDataQualityChecker(
+    recreated = FastDataQualityChecker(
         checker.db_path,
         checker.rules_file,
-        checker.output_dir,
+        checker.output_dir if output_dir is None else output_dir,
         parallel_tables=getattr(checker, 'parallel_tables', 0),
         use_async_load=getattr(checker, 'use_async_load', False),
         debug=getattr(checker, 'debug', False),
@@ -199,6 +201,8 @@ def _recreate_checker_from(checker):
         rebuild_parquet_cache=getattr(checker, 'rebuild_parquet_cache', False),
         report_prefix=getattr(checker, 'report_prefix', 'quality_check_report'),
     )
+    recreated._run_all_reports = getattr(checker, '_run_all_reports', False)
+    return recreated
 
 
 def build_checker(FastDataQualityChecker, profile: dict, *, parallel_tables=2, async_load=True, debug=False, reference_datetime=None, save_all_errors=False, parquet_cache=True, rebuild_parquet_cache=False):
@@ -244,10 +248,10 @@ def prompt_report_profile() -> str:
             return 'all'
         print('Введите C, M или A')
 
-def _refresh_handlers_before_run(checker):
+def _refresh_handlers_before_run(checker, *, output_dir=None):
     if hasattr(checker, 'reload_table_handlers'):
         checker.reload_table_handlers()
-    return _recreate_checker_from(checker)
+    return _recreate_checker_from(checker, output_dir=output_dir)
 
 def run_full_check(checker):
     """Прогон всех таблиц выбранного отчёта."""
@@ -384,8 +388,71 @@ def run_selected_tables_check(checker, table_names, only_rule_codes: set | None=
     print(f'Длительность: {elapsed}')
     return checker, True
 
+def _prompt_report_owners(owner_counts):
+    owners = sorted(owner_counts, key=str.casefold)
+    print('\nОтветственные и количество правил:')
+    for number, owner in enumerate(owners, 1):
+        print(f'  {number:3}. {owner} — {owner_counts[owner]}')
+    while True:
+        try:
+            raw = input('Номера через пробел или запятую (Enter — отмена): ').strip()
+        except EOFError:
+            return set()
+        if not raw:
+            return set()
+        try:
+            numbers = {int(value) for value in raw.replace(',', ' ').split()}
+        except ValueError:
+            numbers = set()
+        if numbers and all(1 <= number <= len(owners) for number in numbers):
+            return {owners[number - 1] for number in numbers}
+        print(f'Введите номера из диапазона 1–{len(owners)}.')
+
+
+def run_owner_mini_reports(checker, profile_checkers):
+    """По одному мини-отчёту на профиль для выбранных ответственных."""
+    profiles = [(target, target.get_rules_by_owner()) for target in profile_checkers]
+    counts = Counter()
+    for _, by_owner in profiles:
+        for owner, by_table in by_owner.items():
+            counts[owner] += sum(len(codes) for codes in by_table.values())
+    if not counts:
+        print('[INFO] В выбранном профиле нет правил с назначенными ответственными.')
+        return
+    owners = _prompt_report_owners(counts)
+    if not owners:
+        return
+    prompt_reference_datetime(checker)
+    for target, by_owner in profiles:
+        report_owners = owners.intersection(by_owner)
+        if not report_owners:
+            print(f'[INFO] {os.path.basename(target.rules_file)}: нет правил выбранных ответственных.')
+            continue
+        tables = {}
+        for owner in sorted(report_owners, key=str.casefold):
+            for table, codes in by_owner[owner].items():
+                tables.setdefault(table, set()).update(codes)
+        rule_codes = set().union(*tables.values())
+        print(f"\nМИНИ-ОТЧЁТ: {', '.join(sorted(report_owners, key=str.casefold))}")
+        print(f"  Правил: {sum(len(codes) for codes in tables.values())}; таблицы: {', '.join(tables)}")
+        try:
+            root = os.path.join(target.output_dir, 'mini_reports')
+            os.makedirs(root, exist_ok=True)
+            stamp = datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+            output_dir = tempfile.mkdtemp(prefix=f'{stamp}_', dir=root)
+            mini_checker = _refresh_handlers_before_run(target, output_dir=output_dir)
+            mini_checker.reference_datetime = checker.reference_datetime
+            mini_checker.run(table_list=list(tables), only_rule_codes=rule_codes, report_owners=report_owners)
+            if not mini_checker.last_report_path:
+                print(f'[WARN] Excel мини-отчёта не создан. Каталог прогона: {output_dir}')
+        except Exception as e:
+            print(f'ОШИБКА МИНИ-ОТЧЁТА: {type(e).__name__}: {e}')
+            import traceback
+            traceback.print_exc()
+
+
 def interactive_mode(checker, FastDataQualityChecker=None, checker_kwargs=None):
-    """Меню: полный прогон, одна таблица или пересборка листа Report."""
+    """Меню: полный или выборочный прогон, мини-отчёт, пересборка листа Report."""
     print('\n' + '=' * 80)
     print('ИНТЕРАКТИВНЫЙ РЕЖИМ')
     print('=' * 80)
@@ -398,10 +465,11 @@ def interactive_mode(checker, FastDataQualityChecker=None, checker_kwargs=None):
         print('  [1] - Проверить таблицу по номеру')
         print('  [N] - Проверить таблицу по имени')
         print('  [M] - Проверить несколько таблиц')
+        print('  [O] - Мини-отчёт по выбранным ответственным')
         print('  [P] - Новый отчёт из своего файла: без повторов правил, лист Report заново')
         print('  [Q] - Выход')
         print(f"  Текущий отчёт: rules={os.path.basename(checker.rules_file)} -> {checker.output_dir}")
-        print('  Перед проверкой F/1/N/M можно задать опорную дату для правил на дату (например RCCONF_173.1)')
+        print('  Перед проверкой F/1/N/M/O можно задать опорную дату для правил на дату (например RCCONF_173.1)')
         print('  (перед каждой проверкой core/checker.py и обработчики таблиц перезагружаются с диска)')
         print('-' * 80)
         choice = input('Выберите действие: ').strip().upper()
@@ -411,7 +479,7 @@ def interactive_mode(checker, FastDataQualityChecker=None, checker_kwargs=None):
         elif choice == 'R':
             report_id = prompt_report_profile()
             if report_id == 'all':
-                print('[INFO] Режим All: при [F] будут прогнаны оба отчёта подряд.')
+                print('[INFO] Режим All: [F] и [O] работают по обоим профилям.')
                 checker._run_all_reports = True
             else:
                 checker._run_all_reports = False
@@ -456,6 +524,15 @@ def interactive_mode(checker, FastDataQualityChecker=None, checker_kwargs=None):
                 checker, _ = run_table_check(checker, table_name)
             else:
                 print('Имя таблицы не может быть пустым!')
+        elif choice == 'O':
+            targets = [checker]
+            if getattr(checker, '_run_all_reports', False):
+                factory = FastDataQualityChecker or load_checker_module()
+                targets = [
+                    build_checker(factory, resolve_profile(_PROJECT_ROOT, pid), **checker_kwargs)
+                    for pid in ('customer', 'material')
+                ]
+            run_owner_mini_reports(checker, targets)
         elif choice == 'P':
             source_name = input('Имя исходного файла (Enter — quality_check_report(НОЯБРЬ).xlsx): ').strip()
             output_name = input('Имя нового файла (Enter — quality_check_report_дата.xlsx): ').strip()
