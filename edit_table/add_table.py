@@ -512,7 +512,7 @@ def merge_and_load_ausp_from_atinn_folders(db_path=None, ausp_folder=None, skip_
     folders = []
     if ausp_folder:
         folders.append(ausp_folder)
-                else:
+    else:
         p = resolve_ausp_data_folder()
         if p:
             folders.append(p)
